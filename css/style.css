@@ -916,6 +916,39 @@ body:has(.view--register:not([hidden])) .app-footer {
   font-weight: 700;
 }
 
+/* カートに入っている商品の「－」(押すと1つ減る)。本体の＋1と押し分けやすいよう、右下の角に 40px 角で置く */
+.product-tile__minus {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 1.2rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.product-tile__minus:active {
+  background: color-mix(in srgb, var(--color-danger) 14%, var(--color-surface));
+}
+
+/* 「－」と価格・在庫の文字が重ならないよう、下の2行だけ右を空ける(商品名は幅いっぱいのまま) */
+.product-tile.is-in-cart .product-tile__price,
+.product-tile.is-in-cart .product-tile__stock {
+  margin-right: 38px;
+}
+
+.is-arranging .product-tile__minus {
+  display: none;
+}
+
 .product-tile__cart-badge {
   position: absolute;
   top: -8px;
@@ -3417,4 +3450,86 @@ body:has(.view--register:not([hidden])) .app-footer {
   .settings-group__body {
     padding: 0 14px 16px;
   }
+}
+
+/* ---------- 数量の入力(商品ボタンの長押し) ---------- */
+.qty-dialog {
+  width: min(360px, calc(100vw - 32px));
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.35);
+}
+
+.qty-dialog::backdrop {
+  background: rgba(15, 18, 25, 0.55);
+}
+
+.qty-dialog__form {
+  display: grid;
+  gap: 16px;
+  padding: 20px;
+}
+
+.qty-dialog__head {
+  display: grid;
+  gap: 2px;
+}
+
+.qty-dialog__title {
+  margin: 0;
+  font-size: 1.1rem;
+  line-height: 1.35;
+}
+
+.qty-dialog__meta {
+  font-size: 0.85rem;
+  color: var(--color-text-muted);
+}
+
+.qty-dialog__stepper {
+  justify-self: center;
+  gap: 8px;
+}
+
+.qty-dialog .qty-dialog__stepper .qty-stepper__btn {
+  width: 60px;
+  height: 56px;
+  font-size: 1.5rem;
+}
+
+.qty-dialog .qty-dialog__stepper .qty-stepper__input {
+  width: 96px;
+  height: 56px;
+  font-size: 1.5rem;
+}
+
+.qty-dialog__subtotal {
+  margin: 0;
+  text-align: center;
+  color: var(--color-text-muted);
+}
+
+.qty-dialog__subtotal strong {
+  margin-left: 6px;
+  font-size: 1.15rem;
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.qty-dialog__actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.qty-dialog__actions .btn {
+  min-height: 48px;
+  flex: 1 1 auto;
+}
+
+.qty-dialog__remove {
+  color: var(--color-danger);
 }

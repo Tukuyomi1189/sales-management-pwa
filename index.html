@@ -204,6 +204,27 @@
       </div>
     </div>
   </dialog>
+
+  <!-- 商品ボタンの長押し(マウスは右クリック)で開く数量の入力(js/register.js) -->
+  <dialog id="qty-dialog" class="qty-dialog" aria-labelledby="qty-dialog-title">
+    <form id="qty-dialog-form" method="dialog" class="qty-dialog__form" novalidate>
+      <div class="qty-dialog__head">
+        <h2 id="qty-dialog-title" class="qty-dialog__title"></h2>
+        <span id="qty-dialog-meta" class="qty-dialog__meta"></span>
+      </div>
+      <div class="qty-stepper qty-dialog__stepper">
+        <button type="button" class="qty-stepper__btn" data-qty-step="-1" aria-label="数量を減らす">－</button>
+        <input type="text" id="qty-dialog-input" class="qty-stepper__input" inputmode="numeric" enterkeyhint="done" autocomplete="off" aria-label="数量" />
+        <button type="button" class="qty-stepper__btn" data-qty-step="1" aria-label="数量を増やす">＋</button>
+      </div>
+      <p class="qty-dialog__subtotal">小計 <strong id="qty-dialog-subtotal">¥0</strong></p>
+      <div class="qty-dialog__actions">
+        <button type="button" id="qty-dialog-remove" class="btn btn--ghost qty-dialog__remove">カートから外す</button>
+        <button type="button" class="btn btn--ghost" data-qty-close>やめる</button>
+        <button type="submit" class="btn btn--primary" autofocus>決定</button>
+      </div>
+    </form>
+  </dialog>
 </section>
 
 <!-- ============ 売上履歴 ============ -->
@@ -743,6 +764,7 @@
         <div class="help-card__body">
           <ul class="help-list">
             <li><strong>イベント開始</strong>: 「商品マスタ」の「イベントを開始」からイベント名・開催日・在庫の扱い(在庫管理 / 在庫管理なし)を選んでスタートします。</li>
+            <li><strong>数量の変更</strong>: 商品ボタンの右下の「－」で1つ減らせます。商品ボタンを長押し(PCは右クリック)すると数量を直接入力できます(0 にするとカートから外れます)。</li>
             <li><strong>お会計</strong>: レジ画面で商品ボタンをタップ → 「お会計」 → 「ちょうど」や金額ボタン(押すたび加算)・テンキーでお預かり額を入力 → 「会計を確定」。直前の会計間違いは完了画面の「この会計を取り消す」で戻せます。</li>
             <li><strong>イベントを締める</strong>: 閉場後、全端末の右上に「未同期 ◯件」が出ていないことを確認して「イベントを締める」を押します。</li>
             <li><strong>精算・在庫の照合</strong>: 「レポート」タブで期間からイベントを選ぶと、そのイベントだけの売上・精算(精算先ごと)・在庫の照合(または販売数集計)を確認して CSV で保存できます。</li>
