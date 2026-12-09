@@ -167,7 +167,13 @@
   async function handleBulkDelete() {
     const ids = [...selectedIds];
     if (ids.length === 0) return;
-    const ok = window.confirm(`選択した${ids.length}件の売上を削除します。明細分の在庫はそれぞれ元に戻ります。よろしいですか?`);
+    const restoresStock = ids.some((id) => {
+      const s = allSales.find((sale) => sale.id === id);
+      return !s || s.stockManaged !== false;
+    });
+    const ok = window.confirm(restoresStock
+      ? `選択した${ids.length}件の売上を削除します。明細分の在庫はそれぞれ元に戻ります。よろしいですか?`
+      : `選択した${ids.length}件の売上を削除します。よろしいですか?`);
     if (!ok) return;
 
     bulkDeleteButton.disabled = true;
@@ -176,7 +182,7 @@
         await window.SalesDB.remove(id);
         window.RegisterView?.cancelEditIf(id);
       }
-      window.App.showToast(`${ids.length}件の売上を削除し、在庫を戻しました。`);
+      window.App.showToast(restoresStock ? `${ids.length}件の売上を削除し、在庫を戻しました。` : `${ids.length}件の売上を削除しました。`);
       selectedIds.clear();
       await afterStockChange();
     } catch (err) {
@@ -286,6 +292,7 @@
             ...(typeof item.id === 'string' && SAFE_ID.test(item.id) ? { id: item.id } : {}),
             date: typeof item.date === 'string' ? item.date : '',
             ...(typeof item.eventId === 'string' && item.eventId ? { eventId: item.eventId } : {}),
+            ...(item.stockManaged === false ? { stockManaged: false } : {}),
             note: item.note || '',
             items: item.items
               .filter((i) => i && i.productName)

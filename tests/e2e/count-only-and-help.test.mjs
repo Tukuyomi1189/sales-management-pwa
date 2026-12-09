@@ -70,13 +70,22 @@ await runTest('count-only-and-help', async (t) => {
     const eventOpt = await page.$eval('#report-preset', (s) => [...s.options].find((o) => o.value.startsWith('event:')).value);
     await page.selectOption('#report-preset', eventOpt);
     await page.waitForTimeout(300);
+    t.eq('count-only report heading reads 販売数の集計', await page.textContent('#reconcile-heading'), '販売数の集計');
     t.match('count-only report table shown', await page.textContent('#reconcile-note'), /在庫を管理しないモードの集計です/);
 
-    // Switch back to managed mode and delete the count-only sale -> stock must STILL stay 10
+    // Switch back to managed mode and verify JSON re-import preserves stockManaged: false
+    const exportedSales = await page.evaluate(async () => (await window.SalesDB.getAll()).map(({ pending, ...rest }) => rest));
     await page.locator('.tab-nav__btn[data-view="settings"]').tap();
     await page.locator('input[name="settings-inventory-mode"][value="managed"]').check();
     await page.locator('.tab-nav__btn[data-view="history"]').tap();
     await page.waitForSelector('#sale-table-body tr');
+    await page.setInputFiles('#sale-import-input', {
+      name: 'count-only-sales.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(exportedSales)),
+    });
+    await page.waitForTimeout(400);
+    t.eq('re-imported count-only sale preserves stockManaged: false', await page.evaluate(async () => (await window.SalesDB.getAll())[0]?.stockManaged), false);
     await page.locator('#sale-table-body button[data-action="delete"]').first().click();
     await page.waitForTimeout(300);
     t.eq('deleting count-only sale never alters stock in managed mode', await page.evaluate(async () => (await window.ProductDB.findByCode('P-01')).stock), 10);
