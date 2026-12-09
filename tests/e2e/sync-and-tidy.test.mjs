@@ -83,6 +83,7 @@ await runTest('sync-and-tidy', async (t) => {
     t.eq('legacy sale has id 1 on this device', await page.evaluate(async () => (await window.LegacyLocalSalesDB.getAll()).map((s) => s.id)), [1]);
     await page.evaluate(() => { location.hash = 'settings'; });
     await page.waitForTimeout(200);
+    await page.locator('#workspace-settings > summary').click(); // 共有コードの項目は閉じているので開く
     await page.locator('#workspace-migrate-button').click();
     await page.waitForTimeout(500);
     t.eq('upload message', await page.locator('#workspace-message').innerText(), '1件のローカル売上データをアップロードしました。');

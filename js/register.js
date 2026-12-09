@@ -1247,6 +1247,7 @@
     setTenderAmounts,
     parseTenderAmounts,
     defaultTenderAmounts: () => [...DEFAULT_TENDER_AMOUNTS],
+    maxTenderAmounts: MAX_TENDER_AMOUNTS,
     getShowStock,
     setShowStock,
     reloadProducts,

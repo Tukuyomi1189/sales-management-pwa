@@ -122,7 +122,7 @@ await runTest('register', async (t) => {
     await page.waitForTimeout(300);
     t.eq('edited total in history', await page.locator('#sale-table-body tr').first().locator('td.num').innerText(), '￥4,700');
     await page.locator('.tab-nav__btn[data-view="settings"]').tap();
-    t.eq('settings shows the workspace code', await page.locator('#workspace-code-display').innerText(), 'TESTCODE');
+    t.eq('settings shows the workspace code (on the closed header)', await page.locator('#workspace-code-summary').innerText(), 'TESTCODE');
     await ctx.close();
   }
 

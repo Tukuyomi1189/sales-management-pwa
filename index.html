@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<meta name="theme-color" content="#2f6fed" />
+<meta name="theme-color" content="#2b4c7e" />
 <meta name="description" content="オフラインで動作する売上管理ツール" />
 <title>売上管理ツール</title>
 
@@ -11,6 +11,8 @@
 <link rel="icon" href="icons/favicon-64.png" type="image/png" />
 <link rel="apple-touch-icon" href="icons/icon-192.png" />
 <link rel="stylesheet" href="css/style.css" />
+<!-- 表示の設定(色・形・明るさ)を描画前に反映するため、head で同期的に読み込む -->
+<script src="js/theme.js"></script>
 </head>
 <body>
 <div id="update-banner" class="update-banner" role="status" aria-live="polite" hidden>
@@ -249,74 +251,163 @@
 
 <!-- ============ 設定 ============ -->
 <section class="view" data-view-panel="settings" hidden>
-  <section class="panel">
-    <h2 class="panel__title">共有コード(売上のリアルタイム同期)</h2>
-    <p class="tagline">同じ共有コードを入力した端末同士で、売上と商品マスタ(在庫を含む)がリアルタイムに共有されます。オフライン中の登録・会計は端末内に保存され、オンライン復帰時に自動で同期されます。共有コードはパスワードのように扱ってください。顧客マスタと、お預かりボタン・ボタンの並びなどの設定は端末ごとです。</p>
-    <div class="workspace-code-bar">
-      <span class="workspace-code-bar__label">共有コード:</span>
-      <strong id="workspace-code-display">------</strong>
-      <button type="button" id="workspace-code-copy" class="btn btn--ghost btn--sm">コピー</button>
-      <button type="button" id="workspace-code-join" class="btn btn--ghost btn--sm">別のコードに参加</button>
-      <button type="button" id="workspace-migrate-button" class="btn btn--ghost btn--sm">ローカルの売上データをアップロード</button>
-      <button type="button" id="product-upload-button" class="btn btn--ghost btn--sm">この端末の商品をクラウドへアップロード</button>
+  <!-- レジの設定だけ最初から開き、ほかは見出しをタップして開く -->
+  <details class="panel settings-group" id="register-settings" open>
+    <summary class="settings-group__head">
+      <h2 id="register-settings-heading" class="panel__title">レジの設定(この端末)</h2>
+    </summary>
+    <div class="settings-group__body">
+      <div class="field inventory-mode-setting">
+        <span class="field-label">在庫管理モード</span>
+        <div class="mode-switch" role="radiogroup" aria-label="在庫管理モード">
+          <label class="mode-option">
+            <input type="radio" name="settings-inventory-mode" value="managed" checked />
+            <span class="mode-option__body">
+              <strong>在庫管理モード</strong>
+              <small>会計に応じて在庫を自動減算・復元します。在庫切れ・在庫不足を表示します。</small>
+            </span>
+          </label>
+          <label class="mode-option">
+            <input type="radio" name="settings-inventory-mode" value="count_only" />
+            <span class="mode-option__body">
+              <strong>在庫を管理しないモード</strong>
+              <small>商品マスタの在庫数はそのまま保持し、販売数だけをシンプルに積み上げます。</small>
+            </span>
+          </label>
+        </div>
+        <span id="inventory-mode-message" class="form-message" role="status" aria-live="polite"></span>
+      </div>
+      <div class="field field--check show-stock-setting" id="show-stock-setting">
+        <span class="field-label">在庫数の表示</span>
+        <label class="check-label" for="show-stock-input">
+          <input type="checkbox" id="show-stock-input" />
+          レジの商品ボタンに在庫数(「残り 30個」など)を表示する
+        </label>
+        <span class="field-hint">お客様に在庫数を見せたくないときはオフにします。オフでも「在庫切れ」は表示されます。この端末だけの設定です。</span>
+        <span id="show-stock-message" class="form-message" role="status" aria-live="polite"></span>
+      </div>
+      <div class="tender-settings">
+        <span class="field-label" id="tender-amounts-label">お預かりボタンの金額</span>
+        <!-- 会計画面と同じ並びで表示し、各ボタンの × で削除する(js/settings.js が描画) -->
+        <div id="tender-amounts-preview" class="tender-settings__chips" role="list" aria-labelledby="tender-amounts-label"></div>
+        <form id="tender-settings-form" class="tender-settings__add" novalidate>
+          <div class="field">
+            <label for="tender-amounts-input">追加する金額</label>
+            <input type="text" id="tender-amounts-input" inputmode="numeric" autocomplete="off" enterkeyhint="done" placeholder="例: 500" />
+          </div>
+          <button type="submit" class="btn btn--primary" id="tender-amounts-add">＋ 追加</button>
+          <button type="button" id="tender-amounts-reset" class="btn btn--ghost">初期値に戻す</button>
+        </form>
+        <span id="tender-settings-message" class="form-message" role="status" aria-live="polite"></span>
+        <span class="field-hint">会計画面で「ちょうど」の後ろに並ぶボタンです(最大8個)。押すたびにお預かりに加算されます(例: 500を2回で¥1,000)。</span>
+      </div>
     </div>
-    <p class="form-message" id="workspace-message" role="status" aria-live="polite"></p>
-  </section>
+  </details>
 
-  <section class="panel" aria-labelledby="register-settings-heading">
-    <h2 id="register-settings-heading" class="panel__title">レジの設定(この端末)</h2>
-    <div class="field inventory-mode-setting">
-      <span class="field-label">在庫管理モード</span>
-      <div class="mode-switch" role="radiogroup" aria-label="在庫管理モード">
-        <label class="mode-option">
-          <input type="radio" name="settings-inventory-mode" value="managed" checked />
-          <span class="mode-option__body">
-            <strong>在庫管理モード</strong>
-            <small>会計に応じて在庫を自動減算・復元します。在庫切れ・在庫不足を表示します。</small>
-          </span>
-        </label>
-        <label class="mode-option">
-          <input type="radio" name="settings-inventory-mode" value="count_only" />
-          <span class="mode-option__body">
-            <strong>在庫を管理しないモード</strong>
-            <small>商品マスタの在庫数はそのまま保持し、販売数だけをシンプルに積み上げます。</small>
-          </span>
+  <details class="panel settings-group" id="display-settings">
+    <summary class="settings-group__head">
+      <h2 id="display-settings-heading" class="panel__title">表示の設定(この端末)</h2>
+      <span class="settings-group__value" id="display-settings-summary"></span>
+    </summary>
+    <div class="settings-group__body">
+      <div class="field display-setting">
+        <span class="field-label" id="display-preset-label">テーマ</span>
+        <div class="mode-switch" role="radiogroup" aria-labelledby="display-preset-label">
+          <label class="mode-option">
+            <input type="radio" name="display-preset" value="simple" />
+            <span class="mode-option__body">
+              <strong>シンプル</strong>
+              <small>紺・角ばった形・影なし。飾りを抑えた見た目です(初期値)。</small>
+            </span>
+          </label>
+          <label class="mode-option">
+            <input type="radio" name="display-preset" value="classic" />
+            <span class="mode-option__body">
+              <strong>従来</strong>
+              <small>青・丸い形・影あり。以前のバージョンと同じ見た目です。</small>
+            </span>
+          </label>
+          <label class="mode-option">
+            <input type="radio" name="display-preset" value="soft" />
+            <span class="mode-option__body">
+              <strong>やわらか</strong>
+              <small>緑・少し丸い形・影あり。</small>
+            </span>
+          </label>
+        </div>
+        <span class="field-hint" id="display-preset-hint">テーマを選ぶと、下の「色」「角の形」「影」がまとめて切り替わります。</span>
+      </div>
+      <div class="field display-setting">
+        <span class="field-label" id="display-accent-label">色</span>
+        <div class="choice-row" role="radiogroup" aria-labelledby="display-accent-label">
+          <label class="choice"><input type="radio" name="display-accent" value="navy" /><span class="choice__swatch" data-accent="navy"></span>紺</label>
+          <label class="choice"><input type="radio" name="display-accent" value="blue" /><span class="choice__swatch" data-accent="blue"></span>青</label>
+          <label class="choice"><input type="radio" name="display-accent" value="green" /><span class="choice__swatch" data-accent="green"></span>緑</label>
+          <label class="choice"><input type="radio" name="display-accent" value="brown" /><span class="choice__swatch" data-accent="brown"></span>茶</label>
+          <label class="choice"><input type="radio" name="display-accent" value="ink" /><span class="choice__swatch" data-accent="ink"></span>墨</label>
+          <label class="choice"><input type="radio" name="display-accent" value="custom" /><input type="color" id="display-custom-color" class="choice__color" aria-label="好きな色を選ぶ" />好きな色</label>
+        </div>
+        <span class="field-hint">ボタン・選択中の項目・タブの色です。好きな色は、文字が読みにくくならない濃さに自動で調整します。</span>
+      </div>
+      <div class="field display-setting">
+        <span class="field-label" id="display-shape-label">角の形</span>
+        <div class="choice-row" role="radiogroup" aria-labelledby="display-shape-label">
+          <label class="choice"><input type="radio" name="display-shape" value="square" /><span class="choice__shape" data-shape-sample="square"></span>角ばる</label>
+          <label class="choice"><input type="radio" name="display-shape" value="soft" /><span class="choice__shape" data-shape-sample="soft"></span>少し丸い</label>
+          <label class="choice"><input type="radio" name="display-shape" value="round" /><span class="choice__shape" data-shape-sample="round"></span>丸い</label>
+        </div>
+      </div>
+      <div class="field field--check display-setting">
+        <span class="field-label">影</span>
+        <label class="check-label" for="display-shadow-input">
+          <input type="checkbox" id="display-shadow-input" />
+          枠や商品ボタンに影を付ける
         </label>
       </div>
-      <span id="inventory-mode-message" class="form-message" role="status" aria-live="polite"></span>
-    </div>
-    <div class="field field--check show-stock-setting" id="show-stock-setting">
-      <span class="field-label">在庫数の表示</span>
-      <label class="check-label" for="show-stock-input">
-        <input type="checkbox" id="show-stock-input" />
-        レジの商品ボタンに在庫数(「残り 30個」など)を表示する
-      </label>
-      <span class="field-hint">お客様に在庫数を見せたくないときはオフにします。オフでも「在庫切れ」は表示されます。この端末だけの設定です。</span>
-      <span id="show-stock-message" class="form-message" role="status" aria-live="polite"></span>
-    </div>
-    <form id="tender-settings-form" class="tender-settings" novalidate>
-      <div class="field">
-        <label for="tender-amounts-input">お預かりボタンの金額</label>
-        <input type="text" id="tender-amounts-input" inputmode="numeric" autocomplete="off" placeholder="例: 300, 500, 1000" />
-        <span class="field-hint">会計画面で「ちょうど」の後ろに並ぶボタンです。カンマかスペースで区切って最大8個(1000 のように桁区切りなしで入力)。押すたびにお預かりに加算されます(例: 500を2回で¥1,000)。</span>
-      </div>
-      <div class="tender-settings__preview" aria-label="プレビュー">
-        <span class="tender-settings__preview-label">プレビュー</span>
-        <div id="tender-amounts-preview" class="tender-settings__chips"></div>
+      <div class="field display-setting">
+        <span class="field-label" id="display-scheme-label">画面の明るさ</span>
+        <div class="choice-row" role="radiogroup" aria-labelledby="display-scheme-label">
+          <label class="choice"><input type="radio" name="display-scheme" value="auto" />端末に合わせる</label>
+          <label class="choice"><input type="radio" name="display-scheme" value="light" />ライト</label>
+          <label class="choice"><input type="radio" name="display-scheme" value="dark" />ダーク</label>
+        </div>
+        <span class="field-hint">「端末に合わせる」は、端末のダークモードの設定に従います。</span>
       </div>
       <div class="form-actions">
-        <button type="submit" class="btn btn--primary">保存する</button>
-        <button type="button" id="tender-amounts-reset" class="btn btn--ghost">初期値に戻す</button>
-        <span id="tender-settings-message" class="form-message" role="status" aria-live="polite"></span>
+        <button type="button" id="display-reset-button" class="btn btn--ghost">初期値に戻す</button>
+        <span id="display-settings-message" class="form-message" role="status" aria-live="polite"></span>
       </div>
-    </form>
-  </section>
+    </div>
+  </details>
 
-  <section class="panel" aria-labelledby="help-settings-heading">
-    <h2 id="help-settings-heading" class="panel__title">ヘルプ・使い方</h2>
-    <p class="tagline">即売会前の準備や当日の流れ、各機能の使い方をオフラインでも確認できます。</p>
-    <button type="button" id="settings-help-button" class="btn btn--ghost">？ 使い方・ヘルプを見る</button>
-  </section>
+  <details class="panel settings-group" id="workspace-settings">
+    <summary class="settings-group__head">
+      <h2 id="workspace-settings-heading" class="panel__title">共有コード(売上のリアルタイム同期)</h2>
+      <span class="settings-group__value" id="workspace-code-summary"></span>
+    </summary>
+    <div class="settings-group__body">
+      <p class="tagline">同じ共有コードを入力した端末同士で、売上と商品マスタ(在庫を含む)がリアルタイムに共有されます。オフライン中の登録・会計は端末内に保存され、オンライン復帰時に自動で同期されます。共有コードはパスワードのように扱ってください。顧客マスタと、お預かりボタン・ボタンの並びなどの設定は端末ごとです。</p>
+      <div class="workspace-code-bar">
+        <span class="workspace-code-bar__label">共有コード:</span>
+        <strong id="workspace-code-display">------</strong>
+        <button type="button" id="workspace-code-copy" class="btn btn--ghost btn--sm">コピー</button>
+        <button type="button" id="workspace-code-join" class="btn btn--ghost btn--sm">別のコードに参加</button>
+        <button type="button" id="workspace-migrate-button" class="btn btn--ghost btn--sm">ローカルの売上データをアップロード</button>
+        <button type="button" id="product-upload-button" class="btn btn--ghost btn--sm">この端末の商品をクラウドへアップロード</button>
+      </div>
+      <p class="form-message" id="workspace-message" role="status" aria-live="polite"></p>
+    </div>
+  </details>
+
+  <details class="panel settings-group" id="help-settings">
+    <summary class="settings-group__head">
+      <h2 id="help-settings-heading" class="panel__title">ヘルプ・使い方</h2>
+    </summary>
+    <div class="settings-group__body">
+      <p class="tagline">即売会前の準備や当日の流れ、各機能の使い方をオフラインでも確認できます。</p>
+      <button type="button" id="settings-help-button" class="btn btn--ghost">？ 使い方・ヘルプを見る</button>
+    </div>
+  </details>
 </section>
 
 <!-- ============ レポート ============ -->
@@ -694,11 +785,12 @@
       </details>
 
       <details class="help-card" data-help-item>
-        <summary>オフライン動作・同期・お預かりボタン設定</summary>
+        <summary>オフライン動作・同期・お預かりボタン・見た目の設定</summary>
         <div class="help-card__body">
           <ul class="help-list">
             <li><strong>オフラインでも完全に動作</strong>: 一度読み込めば電波の弱い会場でも会計できます。未送信の売上があると画面上部に「未同期 ○件」と表示され、オンライン復帰時に自動で同期されます。</li>
-            <li><strong>お預かりボタンのカスタマイズ</strong>: 「設定」タブの「お預かりボタンの金額」で、会計画面の金額ボタンを即売会の頒布価格に合わせて変更できます(例: 500, 1000, 5000)。</li>
+            <li><strong>お預かりボタンのカスタマイズ</strong>: 「設定」タブの「お預かりボタンの金額」で、会計画面の金額ボタンを即売会の頒布価格に合わせて変更できます。金額を入力して「＋ 追加」、いらないボタンは × で削除します。</li>
+            <li><strong>見た目の変更</strong>: 「設定」タブの「表示の設定」で、テーマ(シンプル・従来・やわらか)、色、角の形、影、画面の明るさ(ライト・ダーク)を端末ごとに変えられます。以前の見た目に戻したいときはテーマの「従来」を選びます。</li>
           </ul>
         </div>
       </details>
