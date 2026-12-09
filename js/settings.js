@@ -219,7 +219,85 @@
     showStockMessage.textContent = on ? '在庫数を表示します。' : '在庫数を隠しました(「在庫切れ」は表示されます)。';
   });
 
+  // ---------- 表示の設定 (per device; stored by js/theme.js) ----------
+
+  const Display = window.DisplaySettings;
+  const presetRadios = document.querySelectorAll('input[name="display-preset"]');
+  const accentRadios = document.querySelectorAll('input[name="display-accent"]');
+  const shapeRadios = document.querySelectorAll('input[name="display-shape"]');
+  const schemeRadios = document.querySelectorAll('input[name="display-scheme"]');
+  const customColorInput = $('display-custom-color');
+  const shadowInput = $('display-shadow-input');
+  const presetHint = $('display-preset-hint');
+  const displayMessage = $('display-settings-message');
+  const PRESET_HINT = presetHint ? presetHint.textContent : '';
+
+  function renderDisplaySettings() {
+    if (!Display) return;
+    const s = Display.get();
+    const preset = Display.matchingPreset(s);
+    for (const r of presetRadios) r.checked = r.value === preset;
+    for (const r of accentRadios) r.checked = r.value === s.accent;
+    for (const r of shapeRadios) r.checked = r.value === s.shape;
+    for (const r of schemeRadios) r.checked = r.value === s.scheme;
+    shadowInput.checked = s.shadow;
+    customColorInput.value = s.customColor;
+    // 見本の丸は、今の明るさで実際に使われる色で塗る
+    for (const sw of document.querySelectorAll('.choice__swatch[data-accent]')) {
+      sw.style.setProperty('--swatch', Display.accentFor(sw.dataset.accent));
+    }
+    presetHint.textContent = preset ? PRESET_HINT : '色・角の形・影を個別に調整しています。テーマを選ぶと、まとめて切り替わります。';
+  }
+
+  function changeDisplay(update, message) {
+    if (!Display) return;
+    update();
+    renderDisplaySettings();
+    displayMessage.textContent = message;
+  }
+
+  for (const r of presetRadios) {
+    r.addEventListener('change', () => {
+      if (r.checked) changeDisplay(() => Display.applyPreset(r.value), `テーマを「${Display.PRESETS[r.value].label}」にしました。`);
+    });
+  }
+  for (const r of accentRadios) {
+    r.addEventListener('change', () => {
+      if (!r.checked) return;
+      const label = r.value === 'custom' ? '好きな色' : Display.ACCENTS[r.value].label;
+      changeDisplay(() => Display.set({ accent: r.value }), `色を「${label}」にしました。`);
+    });
+  }
+  // 色を選んでいる途中(input)も表示を追いかけ、選び終わったとき(change)にお知らせする
+  customColorInput.addEventListener('input', () => {
+    Display.set({ accent: 'custom', customColor: customColorInput.value });
+    renderDisplaySettings();
+  });
+  customColorInput.addEventListener('change', () => {
+    changeDisplay(() => Display.set({ accent: 'custom', customColor: customColorInput.value }), '色を「好きな色」にしました。');
+  });
+  for (const r of shapeRadios) {
+    r.addEventListener('change', () => {
+      if (r.checked) changeDisplay(() => Display.set({ shape: r.value }), `角の形を「${r.parentElement.textContent.trim()}」にしました。`);
+    });
+  }
+  shadowInput.addEventListener('change', () => {
+    changeDisplay(() => Display.set({ shadow: shadowInput.checked }), shadowInput.checked ? '影を付けました。' : '影を消しました。');
+  });
+  for (const r of schemeRadios) {
+    r.addEventListener('change', () => {
+      if (r.checked) changeDisplay(() => Display.set({ scheme: r.value }), `画面の明るさを「${r.parentElement.textContent.trim()}」にしました。`);
+    });
+  }
+  $('display-reset-button').addEventListener('click', () => {
+    changeDisplay(() => Display.reset(), '表示の設定を初期値に戻しました。');
+  });
+  // 端末のダークモード切り替えや別のタブでの変更にも、見本と選択状態を合わせる
+  window.addEventListener('display-settings-change', renderDisplaySettings);
+
   window.Router.onViewActivate('settings', () => {
+    renderDisplaySettings();
+    displayMessage.textContent = '';
     renderWorkspaceCode();
     renderInventoryModeSettings();
     if (inventoryModeMessage) inventoryModeMessage.textContent = '';

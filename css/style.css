@@ -1,42 +1,88 @@
+/* ---------- 色・形のトークン ----------
+   表示の設定(js/theme.js)が <html> に次を付けて切り替える。
+   - data-scheme="light|dark" … 明るさ(「端末に合わせる」も JS が light/dark に解決する)
+   - data-shape="square|soft|round" … 角の形
+   - data-depth="flat|shadow" … カードの影
+   - style の --accent / --accent-contrast … 強調色と、その上に載せる文字色 */
 :root {
+  color-scheme: light;
   --color-bg: #f5f6f8;
   --color-surface: #ffffff;
   --color-border: #e2e5ea;
   --color-text: #1c2230;
   --color-text-muted: #6b7280;
-  --color-primary: #2f6fed;
-  --color-primary-dark: #1f52c0;
+  --accent: #2b4c7e;
+  --accent-contrast: #fff;
+  --color-primary: var(--accent);
+  --color-primary-dark: color-mix(in srgb, var(--accent) 80%, #000);
+  --color-on-primary: var(--accent-contrast);
+  --color-primary-soft: color-mix(in srgb, var(--accent) 10%, transparent);
+  --color-primary-faint: color-mix(in srgb, var(--accent) 5%, transparent);
+  --focus-ring: color-mix(in srgb, var(--accent) 18%, transparent);
   --color-danger: #e0433b;
   --color-danger-dark: #b8322c;
   --color-success: #1f9d55;
-  --color-primary-soft: rgba(47, 111, 237, 0.1);
-  --radius: 10px;
-  --shadow: 0 1px 3px rgba(16, 24, 40, 0.08), 0 1px 2px rgba(16, 24, 40, 0.06);
+  --color-pending-bg: rgba(214, 140, 0, 0.14);
+  --color-pending-text: #a86200;
+  --color-warn-text: #92400e;
+  --color-sync-text: #9a6700;
+  --color-age-text: #b71c1c;
+  /* 角の形: 初期値は「角ばる」 */
+  --radius-sm: 3px;
+  --radius: 4px;
+  --radius-lg: 6px;
+  --radius-pill: 4px;
+  --shadow: none;
   --chart-series-1: #2a78d6;
   --chart-grid: #e1e0d9;
   --chart-baseline: #c3c2b7;
   --chart-muted: #898781;
-  color-scheme: light dark;
+  accent-color: var(--color-primary);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-bg: #121417;
-    --color-surface: #1b1e23;
-    --color-border: #2b2f36;
-    --color-text: #e7e9ec;
-    --color-text-muted: #9aa1ab;
-    --color-primary: #5b8cf9;
-    --color-primary-dark: #7fa4fb;
-    --color-danger: #f2685f;
-    --color-danger-dark: #f58a83;
-    --color-success: #3fc274;
-    --color-primary-soft: rgba(91, 140, 249, 0.16);
-    --chart-series-1: #3987e5;
-    --chart-grid: #2c2c2a;
-    --chart-baseline: #383835;
-    --chart-muted: #898781;
-  }
+:root[data-scheme="dark"] {
+  color-scheme: dark;
+  --color-bg: #121417;
+  --color-surface: #1b1e23;
+  --color-border: #2b2f36;
+  --color-text: #e7e9ec;
+  --color-text-muted: #9aa1ab;
+  --accent: #8aa9d6;
+  --accent-contrast: #111;
+  --color-primary-dark: color-mix(in srgb, var(--accent) 78%, #fff);
+  --color-primary-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+  --color-primary-faint: color-mix(in srgb, var(--accent) 7%, transparent);
+  --focus-ring: color-mix(in srgb, var(--accent) 28%, transparent);
+  --color-danger: #f2685f;
+  --color-danger-dark: #f58a83;
+  --color-success: #3fc274;
+  --color-pending-bg: rgba(240, 170, 40, 0.18);
+  --color-pending-text: #f2b544;
+  --color-warn-text: #fbbf24;
+  --color-sync-text: #e3b341;
+  --color-age-text: #ff8a80;
+  --chart-series-1: #3987e5;
+  --chart-grid: #2c2c2a;
+  --chart-baseline: #383835;
+  --chart-muted: #898781;
+}
+
+:root[data-shape="soft"] {
+  --radius-sm: 6px;
+  --radius: 8px;
+  --radius-lg: 12px;
+  --radius-pill: 8px;
+}
+
+:root[data-shape="round"] {
+  --radius-sm: 8px;
+  --radius: 10px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+}
+
+:root[data-depth="shadow"] {
+  --shadow: 0 1px 3px rgba(16, 24, 40, 0.08), 0 1px 2px rgba(16, 24, 40, 0.06);
 }
 
 * {
@@ -96,7 +142,7 @@ body {
   gap: 12px;
   flex-wrap: wrap;
   background: var(--color-primary);
-  color: #fff;
+  color: var(--color-on-primary);
   padding: 9px 16px;
   font-size: 0.85rem;
   text-align: center;
@@ -110,7 +156,7 @@ body {
 }
 
 .update-banner .btn:hover {
-  background: #f0f4ff;
+  background: color-mix(in srgb, var(--color-primary) 8%, #fff);
 }
 
 /* Header */
@@ -137,7 +183,7 @@ body {
 .app-header__logo {
   width: 32px;
   height: 32px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   display: block;
 }
 
@@ -159,7 +205,7 @@ body {
   align-items: center;
   gap: 6px;
   padding: 5px 12px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: 0.8rem;
   font-weight: 600;
   background: rgba(31, 157, 85, 0.12);
@@ -184,15 +230,8 @@ body {
   border: 0;
   font-family: inherit;
   cursor: pointer;
-  background: rgba(214, 140, 0, 0.14);
-  color: #a86200;
-}
-
-@media (prefers-color-scheme: dark) {
-  .status-pill--pending {
-    background: rgba(240, 170, 40, 0.18);
-    color: #f2b544;
-  }
+  background: var(--color-pending-bg);
+  color: var(--color-pending-text);
 }
 
 .app-header__actions {
@@ -314,7 +353,7 @@ body {
 .field input {
   padding: 9px 11px;
   border: 1px solid var(--color-border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--color-bg);
   color: var(--color-text);
   font-size: 0.92rem;
@@ -325,7 +364,7 @@ body {
 .field select {
   padding: 9px 11px;
   border: 1px solid var(--color-border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--color-bg);
   color: var(--color-text);
   font-size: 0.92rem;
@@ -342,7 +381,7 @@ body {
 
 .field input:focus {
   border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px rgba(47, 111, 237, 0.15);
+  box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
 .field input:invalid:not(:placeholder-shown) {
@@ -371,7 +410,7 @@ body {
 .btn {
   appearance: none;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   padding: 9px 16px;
   font-size: 0.88rem;
   font-weight: 600;
@@ -381,7 +420,7 @@ body {
 
 .btn--primary {
   background: var(--color-primary);
-  color: #fff;
+  color: var(--color-on-primary);
 }
 
 @media (hover: hover) {
@@ -451,7 +490,7 @@ body {
   width: 100%;
   padding: 9px 12px;
   border: 1px solid var(--color-border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--color-bg);
   color: var(--color-text);
   font-size: 0.9rem;
@@ -499,7 +538,7 @@ body {
 
 @media (hover: hover) {
   .product-table tbody tr:hover {
-    background: rgba(47, 111, 237, 0.05);
+    background: var(--color-primary-faint);
   }
 }
 
@@ -531,7 +570,7 @@ body {
   letter-spacing: 0.12em;
   background: var(--color-bg);
   border: 1px solid var(--color-border);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   padding: 4px 10px;
 }
 
@@ -561,7 +600,7 @@ body {
 .stock-badge {
   display: inline-block;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: 0.78rem;
   font-weight: 700;
   background: rgba(31, 157, 85, 0.12);
@@ -597,7 +636,7 @@ body {
   background: var(--color-text);
   color: var(--color-surface);
   padding: 10px 18px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: 0.85rem;
   box-shadow: var(--shadow);
   z-index: 50;
@@ -624,7 +663,7 @@ body:has(.view--register:not([hidden])) .toast {
   min-height: 36px;
   padding: 6px 14px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, currentColor 18%, transparent);
   color: inherit;
   font-size: 0.85rem;
@@ -634,7 +673,7 @@ body:has(.view--register:not([hidden])) .toast {
 
 @media (max-width: 560px) {
   .toast {
-    border-radius: 14px;
+    border-radius: var(--radius-lg);
   }
 }
 
@@ -718,7 +757,7 @@ body:has(.view--register:not([hidden])) .app-footer {
   min-height: 44px;
   padding: 8px 18px;
   border: 1px solid var(--color-border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--color-bg);
   color: var(--color-text);
   font-size: 0.95rem;
@@ -757,7 +796,7 @@ body:has(.view--register:not([hidden])) .app-footer {
   min-height: 44px;
   padding: 8px 12px;
   border: 1px solid var(--color-border);
-  border-radius: 10px;
+  border-radius: var(--radius);
   background: var(--color-bg);
   color: var(--color-text);
   font-size: 16px; /* ≥16px: no iOS zoom-on-focus */
@@ -790,7 +829,7 @@ body:has(.view--register:not([hidden])) .app-footer {
   gap: 4px;
   padding: 12px 12px 10px 17px;
   border: 1px solid var(--color-border);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--color-bg);
   color: var(--color-text);
   text-align: left;
@@ -853,7 +892,7 @@ body:has(.view--register:not([hidden])) .app-footer {
 .free-tag {
   display: inline-block;
   padding: 1px 10px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--color-success);
   color: #fff;
   font-size: 0.9rem;
@@ -884,9 +923,9 @@ body:has(.view--register:not([hidden])) .app-footer {
   min-width: 26px;
   height: 26px;
   padding: 0 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--color-primary);
-  color: #fff;
+  color: var(--color-on-primary);
   font-size: 0.85rem;
   font-weight: 800;
   display: flex;
@@ -918,7 +957,7 @@ body:has(.view--register:not([hidden])) .app-footer {
   gap: 8px;
   padding: 8px 14px;
   background: rgba(217, 119, 6, 0.14);
-  color: #92400e;
+  color: var(--color-warn-text);
   font-size: 0.85rem;
   font-weight: 700;
 }
@@ -1048,7 +1087,7 @@ body:has(.view--register:not([hidden])) .app-footer {
   min-height: 44px;
   padding: 8px 10px;
   border: 1px solid var(--color-border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--color-surface);
   color: var(--color-text);
   font-size: 16px;
@@ -1068,7 +1107,7 @@ body:has(.view--register:not([hidden])) .app-footer {
   width: 44px;
   height: 44px;
   border: 1px solid var(--color-border);
-  border-radius: 10px;
+  border-radius: var(--radius);
   background: var(--color-surface);
   color: var(--color-text);
   font-size: 1.2rem;
@@ -1090,7 +1129,7 @@ body:has(.view--register:not([hidden])) .app-footer {
   height: 44px;
   padding: 4px;
   border: 1px solid var(--color-border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--color-bg);
   color: var(--color-text);
   font-size: 16px;
@@ -1136,7 +1175,7 @@ body:has(.view--register:not([hidden])) .app-footer {
   min-height: 44px;
   padding: 8px 10px;
   border: 1px solid var(--color-border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--color-bg);
   color: var(--color-text);
   font-size: 16px;
@@ -1164,7 +1203,7 @@ body:has(.view--register:not([hidden])) .app-footer {
   color: var(--color-primary);
   background: var(--color-primary-soft);
   padding: 2px 10px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -1222,7 +1261,7 @@ body:has(.view--register:not([hidden])) .app-footer {
 .checkout-bar__submit {
   width: 100%;
   min-height: 60px;
-  border-radius: 12px;
+  border-radius: var(--radius);
   font-size: 1.25rem;
   font-weight: 800;
   letter-spacing: 0.05em;
@@ -1308,7 +1347,7 @@ body:has(.view--register:not([hidden])) .app-footer {
   max-height: calc(100dvh - 32px);
   padding: 0;
   border: 0;
-  border-radius: 18px;
+  border-radius: var(--radius-lg);
   background: var(--color-surface);
   color: var(--color-text);
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.35);
@@ -1381,7 +1420,7 @@ body:has(.view--register:not([hidden])) .app-footer {
 .checkout-warning {
   margin: 12px 0 0;
   padding: 10px 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: rgba(224, 67, 59, 0.1);
   color: var(--color-danger);
   font-size: 0.85rem;
@@ -1400,7 +1439,7 @@ body:has(.view--register:not([hidden])) .app-footer {
   min-height: 48px;
   padding: 8px 20px;
   border: 1px solid var(--color-border);
-  border-radius: 10px;
+  border-radius: var(--radius);
   background: var(--color-bg);
   color: var(--color-text);
   font-size: 1rem;
@@ -1411,7 +1450,7 @@ body:has(.view--register:not([hidden])) .app-footer {
 .payment-method[aria-checked="true"] {
   background: var(--color-primary);
   border-color: var(--color-primary);
-  color: #fff;
+  color: var(--color-on-primary);
 }
 
 .tender-pad {
@@ -1441,7 +1480,7 @@ body:has(.view--register:not([hidden])) .app-footer {
   appearance: none;
   min-height: 56px;
   border: 1px solid var(--color-border);
-  border-radius: 10px;
+  border-radius: var(--radius);
   background: var(--color-bg);
   color: var(--color-text);
   font-size: 1.4rem;
@@ -1487,7 +1526,7 @@ body:has(.view--register:not([hidden])) .app-footer {
 .checkout-dialog__confirm {
   width: 100%;
   min-height: 60px;
-  border-radius: 12px;
+  border-radius: var(--radius);
   font-size: 1.25rem;
   font-weight: 800;
 }
@@ -1556,7 +1595,7 @@ body:has(.view--register:not([hidden])) .app-footer {
 .checkout-done__next {
   flex: 1;
   min-height: 60px;
-  border-radius: 12px;
+  border-radius: var(--radius);
   font-size: 1.25rem;
   font-weight: 800;
 }
@@ -1587,21 +1626,12 @@ body:has(.view--register:not([hidden])) .app-footer {
   display: inline-block;
   margin-left: 6px;
   padding: 1px 7px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: 0.7rem;
   font-weight: 700;
-  color: #9a6700;
+  color: var(--color-sync-text);
   background: rgba(212, 167, 44, 0.18);
   vertical-align: 1px;
-}
-
-@media (prefers-color-scheme: dark) {
-  .edit-banner {
-    color: #fbbf24;
-  }
-  .sync-pill {
-    color: #e3b341;
-  }
 }
 
 .product-table tbody tr.is-just-saved {
@@ -1633,7 +1663,7 @@ body:has(.view--register:not([hidden])) .app-footer {
 .report-toolbar input[type="date"] {
   padding: 9px 11px;
   border: 1px solid var(--color-border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--color-bg);
   color: var(--color-text);
   font-size: 0.9rem;
@@ -1648,7 +1678,7 @@ body:has(.view--register:not([hidden])) .app-footer {
 .stat-tile {
   background: var(--color-bg);
   border: 1px solid var(--color-border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   padding: 14px 16px;
 }
 
@@ -1666,7 +1696,7 @@ body:has(.view--register:not([hidden])) .app-footer {
 .chart-mode-toggle {
   display: inline-flex;
   border: 1px solid var(--color-border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   overflow: hidden;
 }
 
@@ -1688,7 +1718,7 @@ body:has(.view--register:not([hidden])) .app-footer {
 
 .chart-mode-toggle__btn.is-active {
   background: var(--color-primary);
-  color: #fff;
+  color: var(--color-on-primary);
 }
 
 #hourly-date-field {
@@ -1823,7 +1853,7 @@ body:has(.view--register:not([hidden])) .app-footer {
 .settlement-hint {
   margin: 0 0 12px;
   padding: 10px 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--color-primary-soft);
   font-size: 0.85rem;
 }
@@ -1952,7 +1982,7 @@ body:has(.view--register:not([hidden])) .app-footer {
   flex-wrap: wrap;
   margin-top: 14px;
   padding: 12px 16px;
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--color-text);
   color: var(--color-surface);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
@@ -2015,7 +2045,7 @@ body:has(.view--register:not([hidden])) .app-footer {
 .tender-chip {
   padding: 8px 14px;
   border: 1px solid var(--color-border);
-  border-radius: 10px;
+  border-radius: var(--radius);
   background: var(--color-bg);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -2069,7 +2099,7 @@ body:has(.view--register:not([hidden])) .app-footer {
   gap: 8px;
   padding: 8px 14px;
   background: rgba(198, 40, 40, 0.1);
-  color: #b71c1c;
+  color: var(--color-age-text);
   font-size: 0.88rem;
   font-weight: 700;
   border-bottom: 1px solid rgba(198, 40, 40, 0.25);
@@ -2083,18 +2113,11 @@ body:has(.view--register:not([hidden])) .app-footer {
   margin: 12px 0 0;
   padding: 10px 12px;
   border: 2px solid #c62828;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: rgba(198, 40, 40, 0.08);
   color: #b71c1c;
   font-size: 0.95rem;
   font-weight: 700;
-}
-
-@media (prefers-color-scheme: dark) {
-  .age-banner,
-  .checkout-age {
-    color: #ff8a80;
-  }
 }
 
 .field--check .field-label {
@@ -2169,7 +2192,7 @@ body:has(.view--register:not([hidden])) .app-footer {
   gap: 8px;
   margin: 6px 0 4px;
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: var(--radius);
   background: var(--color-primary-soft);
   border: 1px solid var(--color-primary);
 }
@@ -2267,7 +2290,7 @@ body:has(.view--register:not([hidden])) .app-footer {
   min-width: 24px;
   height: 24px;
   padding: 0 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   color: var(--color-text-muted);
@@ -2284,7 +2307,7 @@ body:has(.view--register:not([hidden])) .app-footer {
 .product-tile.is-dragging .product-tile__order {
   background: var(--color-primary);
   border-color: var(--color-primary);
-  color: #fff;
+  color: var(--color-on-primary);
 }
 
 /* ---------- 商品マスタのクラウド共有: upload hint / fallback warning ---------- */
@@ -2349,7 +2372,7 @@ body:has(.view--register:not([hidden])) .app-footer {
 .event-panel__note {
   margin: 10px 0 0;
   padding: 8px 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: rgba(214, 140, 0, 0.12);
   color: #a86200;
   font-size: 0.85rem;
@@ -2359,7 +2382,7 @@ body:has(.view--register:not([hidden])) .app-footer {
   display: inline-block;
   margin: 0 0 8px;
   padding: 4px 12px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--color-primary-soft);
   color: var(--color-primary);
   font-size: 0.85rem;
@@ -2376,7 +2399,7 @@ body:has(.view--register:not([hidden])) .app-footer {
   width: min(460px, calc(100vw - 32px));
   padding: 0;
   border: 0;
-  border-radius: 16px;
+  border-radius: var(--radius-lg);
   background: var(--color-surface);
   color: var(--color-text);
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.35);
@@ -2428,7 +2451,7 @@ body:has(.view--register:not([hidden])) .app-footer {
   gap: 8px 12px;
   margin-top: 12px;
   padding: 10px 14px;
-  border-radius: 10px;
+  border-radius: var(--radius);
   background: var(--color-bg);
 }
 
@@ -2495,7 +2518,7 @@ body:has(.view--register:not([hidden])) .app-footer {
   .app-header__logo {
     width: 26px;
     height: 26px;
-    border-radius: 7px;
+    border-radius: var(--radius-sm);
   }
   .app-header__title h1 {
     font-size: 1rem;
@@ -2531,7 +2554,7 @@ body:has(.view--register:not([hidden])) .app-footer {
     gap: 2px;
     padding: 6px 2px;
     border-bottom: 0;
-    border-radius: 10px;
+    border-radius: var(--radius);
     font-size: 0.66rem;
   }
   .tab-nav__btn.is-active {
@@ -2624,7 +2647,7 @@ body:has(.view--register:not([hidden])) .app-footer {
     max-height: calc(100dvh - var(--chrome-h, 56px) - var(--bottom-nav-h, 64px) - 16px);
     overflow: hidden;
     border-bottom: 0;
-    border-radius: 16px 16px 0 0;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
     box-shadow: 0 -8px 24px rgba(16, 24, 40, 0.14);
   }
   /* grab handle */
@@ -2795,7 +2818,7 @@ body:has(.view--register:not([hidden])) .app-footer {
     padding: 12px;
     margin-bottom: 10px;
     border: 1px solid var(--color-border);
-    border-radius: 10px;
+    border-radius: var(--radius);
   }
   [data-view-panel="history"] .product-table td {
     padding: 0;
@@ -2837,7 +2860,7 @@ body:has(.view--register:not([hidden])) .app-footer {
     min-height: 40px;
     padding: 6px 10px;
     border: 1px solid var(--color-border);
-    border-radius: 8px;
+    border-radius: var(--radius-sm);
     background: var(--color-bg);
     color: var(--color-text);
     font-size: 16px;
@@ -2864,7 +2887,7 @@ body:has(.view--register:not([hidden])) .app-footer {
     padding: 12px;
     margin-bottom: 10px;
     border: 1px solid var(--color-border);
-    border-radius: 10px;
+    border-radius: var(--radius);
   }
   #product-table td {
     padding: 0;
@@ -2976,7 +2999,7 @@ body:has(.view--register:not([hidden])) .app-footer {
   gap: 10px;
   padding: 10px 12px;
   border: 1px solid var(--color-border);
-  border-radius: 10px;
+  border-radius: var(--radius);
   background: var(--color-bg);
   cursor: pointer;
   transition: border-color 0.15s, background 0.15s;
@@ -3014,22 +3037,17 @@ body:has(.view--register:not([hidden])) .app-footer {
 .mode-banner {
   margin: 0 0 16px;
   padding: 10px 14px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: rgba(217, 119, 6, 0.12);
   border: 1px solid rgba(217, 119, 6, 0.35);
-  color: #92400e;
+  color: var(--color-warn-text);
   font-size: 0.86rem;
   font-weight: 600;
 }
 
-@media (prefers-color-scheme: dark) {
-  .mode-banner {
-    color: #fbbf24;
-  }
-}
 
 .header-help-btn {
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 5px 12px;
   font-size: 0.8rem;
   white-space: nowrap;
@@ -3040,7 +3058,7 @@ body:has(.view--register:not([hidden])) .app-footer {
   max-height: calc(100dvh - 28px);
   padding: 0;
   border: 0;
-  border-radius: 16px;
+  border-radius: var(--radius-lg);
   background: var(--color-surface);
   color: var(--color-text);
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.35);
@@ -3084,7 +3102,7 @@ body:has(.view--register:not([hidden])) .app-footer {
   width: 100%;
   padding: 9px 12px;
   border: 1px solid var(--color-border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--color-bg);
   color: var(--color-text);
   font-size: 16px;
@@ -3092,7 +3110,7 @@ body:has(.view--register:not([hidden])) .app-footer {
 
 .help-search input:focus {
   border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px rgba(47, 111, 237, 0.15);
+  box-shadow: 0 0 0 3px var(--focus-ring);
   outline: none;
 }
 
@@ -3104,7 +3122,7 @@ body:has(.view--register:not([hidden])) .app-footer {
 
 .help-card {
   border: 1px solid var(--color-border);
-  border-radius: 10px;
+  border-radius: var(--radius);
   background: var(--color-bg);
   overflow: hidden;
 }
@@ -3181,4 +3199,100 @@ body:has(.view--register:not([hidden])) .app-footer {
   padding: 12px 18px calc(14px + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid var(--color-border);
   background: var(--color-surface);
+}
+
+/* ---------- 表示の設定 ---------- */
+.display-setting + .display-setting {
+  margin-top: 18px;
+}
+
+.display-setting .field-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.choice-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.field .choice {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.field .choice:has(input[type="radio"]:checked) {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+  box-shadow: inset 0 0 0 1px var(--color-primary);
+}
+
+.field .choice:has(input[type="radio"]:focus-visible) {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* ラジオボタン本体は隠し、枠全体を選択肢として見せる(キーボード操作はそのまま使える) */
+.field .choice input[type="radio"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.choice__swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--swatch, var(--color-primary));
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18);
+}
+
+.field .choice input.choice__color {
+  position: relative;
+  z-index: 1;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: none;
+  cursor: pointer;
+}
+
+.choice__shape {
+  width: 22px;
+  height: 16px;
+  border: 2px solid currentColor;
+  opacity: 0.7;
+}
+
+.choice__shape[data-shape-sample="square"] {
+  border-radius: 2px;
+}
+
+.choice__shape[data-shape-sample="soft"] {
+  border-radius: 5px;
+}
+
+.choice__shape[data-shape-sample="round"] {
+  border-radius: 8px;
 }
