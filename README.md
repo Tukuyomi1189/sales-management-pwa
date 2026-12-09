@@ -195,14 +195,18 @@ python -m http.server 8080
 ```bash
 cd tests
 npm ci
-npx playwright install chromium   # 初回のみ
+npx playwright install chromium   # 初回のみ(ルールのテストには別途 Java 21 以上が必要)
 node run.mjs                      # すべて実行(約2分)
 node run.mjs data-integrity       # 名前に一致するものだけ実行
 ```
 
 - **GitHub での自動実行**: プルリクエストを作る・更新するたびに `.github/workflows/test.yml` が全テストを実行し、結果がプルリクエストに表示されます(master へのマージ後にも実行)。失敗したときはスクリーンショットなどを「Artifacts」から取得できます
 - **`static/service-worker.check.mjs`**(ブラウザなし): 画面が読み込むファイルがすべて `PRECACHE_URLS` に入っているか、Firebase SDK のバージョンが `js/firebase-init.js` と一致しているか、アプリのファイルを変えたのに `CACHE_VERSION` を上げ忘れていないか(プルリクエストのときだけ。`BASE_REF=master node static/service-worker.check.mjs` で手元でも確認できる)
-- **`static/firestore-rules.check.mjs`**(ブラウザなし): アプリが使うコレクションすべてに `firestore.rules` の `match` があるか、何でも許可するワイルドカードが残っていないか、すべての `allow` がサインイン済みを条件にしているか(ルールそのものの動作は Firebase エミュレータが必要なので対象外)
+- **`static/firestore-rules.check.mjs`**(ブラウザなし): アプリが使うコレクションすべてに `firestore.rules` の `match` があるか、何でも許可するワイルドカードが残っていないか、すべての `allow` がサインイン済みを条件にしているか
+- **`rules/firestore-rules.test.mjs`**(Firebase エミュレータ): `firestore.rules` を読み込んだエミュレータに実際に読み書きして、アプリが書く形の売上・商品・イベント(在庫の `increment`、JSON インポートで型が揃わないデータ、ルール導入前からある古いデータを含む)が通ること、未ログイン・想定外のコレクション・必須フィールドの欠落や型違い・上限超えが拒否されることを確かめる
+  - **Java(JDK 21 以上)が必要です。** Java がない環境では `run.mjs` はこのテストを SKIP と表示して飛ばします(GitHub の自動実行では Java を入れて必ず実行し、Java がなければ失敗にします)
+  - エミュレータはポート 8181 で起動します([firebase.json](firebase.json) の `emulators`)。初回はエミュレータ本体(約140MB)をダウンロードします。Firebase へのログインは不要です(`demo-` で始まる架空のプロジェクトIDで、PCの中だけで動きます)
+  - 別のルールファイルで試すとき(古いルールでテストが失敗するかの確認など)は `RULES_FILE=/path/to/old.rules node run.mjs rules`
 - **`unit/workspace-code.test.mjs`**(ブラウザなし): 共有コードの生成(暗号用乱数・8文字)と、参加できるコードの条件
 - **`e2e/*.test.mjs`**(画面操作):
 

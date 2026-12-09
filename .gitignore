@@ -1,2 +1,5 @@
 tests/node_modules/
 tests/out/
+# Firebase エミュレータのログ
+firebase-debug.log
+firestore-debug.log
