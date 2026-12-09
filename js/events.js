@@ -179,6 +179,7 @@
   // ---------- レポート: 在庫の照合 ----------
 
   const reconcilePanel = $('reconcile-panel');
+  const reconcileHeading = $('reconcile-heading');
   const reconcileNote = $('reconcile-note');
   const reconcileBody = $('reconcile-body');
   const reconcileCsvButton = $('reconcile-csv-button');
@@ -234,6 +235,7 @@
     }
     reconcilePanel.hidden = false;
     if (event.inventoryMode === 'count_only') {
+      if (reconcileHeading) reconcileHeading.textContent = '販売数の集計';
       const products = await window.ProductDB.getAll();
       const byId = new Map(products.map((p) => [String(p.id), p]));
       const rowsMap = new Map();
@@ -275,6 +277,7 @@
           </table>`;
       return;
     }
+    if (reconcileHeading) reconcileHeading.textContent = '在庫の照合';
     if (!event.startStock) {
       reconcileNote.textContent = 'このイベントには開始時在庫の記録がないため、照合できません(「イベントを開始」から始めたイベントで使えます)。';
       reconcileBody.innerHTML = '';
@@ -330,7 +333,7 @@
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `stock-check-${event.startDate}.csv`;
+    a.download = `${countOnly ? 'sales-count' : 'stock-check'}-${event.startDate}.csv`;
     document.body.appendChild(a);
     a.click();
     a.remove();

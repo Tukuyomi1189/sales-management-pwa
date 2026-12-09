@@ -1,6 +1,6 @@
 /* Service worker: caches the app shell so the app works fully offline. */
 
-const CACHE_VERSION = 'v28';
+const CACHE_VERSION = 'v29';
 const CACHE_NAME = `sales-management-shell-${CACHE_VERSION}`;
 
 // Must match the SDK_VERSION constant in js/firebase-init.js. Each of these 3
