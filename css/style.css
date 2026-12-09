@@ -3296,3 +3296,76 @@ body:has(.view--register:not([hidden])) .app-footer {
 .choice__shape[data-shape-sample="round"] {
   border-radius: 8px;
 }
+
+/* ---------- 設定画面: 開閉できるグループ ---------- */
+.settings-group {
+  padding: 0;
+}
+
+.settings-group__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 14px 20px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.settings-group__head::-webkit-details-marker {
+  display: none;
+}
+
+.settings-group__head .panel__title {
+  margin: 0;
+  flex: 1 1 auto;
+}
+
+/* 閉じているときに、今の設定値(共有コード・テーマ名)を見出しの右に出す */
+.settings-group__value {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  flex: 0 0 auto; /* 共有コード(8文字)は省略せず、見出しの方を折り返す */
+}
+
+.settings-group[open] .settings-group__value {
+  display: none;
+}
+
+.settings-group__head::after {
+  content: "";
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  margin-right: 4px;
+  border-right: 2px solid var(--color-text-muted);
+  border-bottom: 2px solid var(--color-text-muted);
+  transform: rotate(45deg) translateY(-2px);
+  transition: transform 0.15s;
+}
+
+.settings-group[open] > .settings-group__head::after {
+  transform: rotate(-135deg) translateY(-2px);
+}
+
+.settings-group__head:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+  border-radius: var(--radius);
+}
+
+.settings-group__body {
+  padding: 0 20px 20px;
+}
+
+@media (max-width: 560px) {
+  .settings-group__head {
+    padding: 12px 14px;
+  }
+  .settings-group__body {
+    padding: 0 14px 16px;
+  }
+}

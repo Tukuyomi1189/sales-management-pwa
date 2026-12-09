@@ -40,8 +40,23 @@ await runTest('display-settings', async (t) => {
   const checked = (name) => page.evaluate((n) => document.querySelector(`input[name="${n}"]:checked`)?.value ?? null, name);
   const choose = (name, value) => page.locator(`input[name="${name}"][value="${value}"]`).locator('xpath=..').click();
 
+  // 表示の設定は閉じた状態で始まるので、見出しをタップして開く
+  const openDisplay = async () => {
+    await page.waitForSelector('#display-settings-heading');
+    if (!(await page.evaluate(() => document.getElementById('display-settings').open))) await page.click('#display-settings > summary');
+  };
+
   await page.goto(`${server.base}/#settings`);
   await page.waitForSelector('#display-settings-heading');
+
+  // ===== 設定画面: レジの設定だけ開いていて、ほかは閉じている =====
+  t.eq('settings groups: order and open state', await page.evaluate(() => [...document.querySelectorAll('[data-view-panel="settings"] > details')].map((d) => [d.id, d.open])),
+    [['register-settings', true], ['display-settings', false], ['workspace-settings', false], ['help-settings', false]]);
+  t.eq('closed headers show the current value', [await page.locator('#display-settings-summary').innerText(), await page.locator('#workspace-code-summary').innerText()], ['シンプル', 'TESTCODE']);
+  t.eq('closed group hides its controls', await page.isVisible('#display-reset-button'), false);
+  await openDisplay();
+  t.eq('tapping the header opens it', await page.isVisible('#display-reset-button'), true);
+  t.eq('value is hidden while open', await page.isVisible('#display-settings-summary'), false);
 
   // ===== 初期値: シンプル(紺・角ばる・影なし)、明るさは端末に合わせる =====
   let s = await state();
@@ -65,7 +80,7 @@ await runTest('display-settings', async (t) => {
   t.match('classic: message', await page.locator('#display-settings-message').innerText(), /従来/);
 
   await page.reload();
-  await page.waitForSelector('#display-settings-heading');
+  await openDisplay();
   s = await state();
   t.eq('classic is kept after reload', [s.shape, s.depth, s.primaryBg], ['round', 'shadow', 'rgb(47, 111, 237)']);
   t.eq('preset radio after reload', await checked('display-preset'), 'classic');
@@ -78,6 +93,7 @@ await runTest('display-settings', async (t) => {
   t.eq('square corners', s.panelRadius, '4px');
   t.eq('no preset matches (green + square + shadow)', await checked('display-preset'), null);
   t.match('hint says customized', await page.locator('#display-preset-hint').innerText(), /個別に調整/);
+  t.eq('closed header says customized', await page.evaluate(() => document.getElementById('display-settings-summary').textContent), '個別に調整');
   await page.click('#display-shadow-input');
   t.eq('shadow off', (await state()).panelShadow, 'none');
   await choose('display-shape', 'soft');
@@ -127,16 +143,17 @@ await runTest('display-settings', async (t) => {
   s = await state();
   t.eq('reset: back to simple + auto', [s.scheme, s.shape, s.depth, s.primaryBg], ['light', 'square', 'flat', 'rgb(43, 76, 126)']);
   t.eq('reset: radios', [await checked('display-preset'), await checked('display-scheme')], ['simple', 'auto']);
+  t.eq('closed header follows the theme', await page.evaluate(() => document.getElementById('display-settings-summary').textContent), 'シンプル');
 
   // ===== 保存値が壊れていても初期値で表示する =====
   await page.evaluate(() => localStorage.setItem('sales-management-display', '{"accent":"purple","shape":42,"scheme":"x",'));
   await page.reload();
-  await page.waitForSelector('#display-settings-heading');
+  await openDisplay();
   s = await state();
   t.eq('broken value: defaults', [s.shape, s.depth, s.primaryBg], ['square', 'flat', 'rgb(43, 76, 126)']);
   await page.evaluate(() => localStorage.setItem('sales-management-display', JSON.stringify({ accent: 'purple', shape: 'round', shadow: 'yes', customColor: 'red' })));
   await page.reload();
-  await page.waitForSelector('#display-settings-heading');
+  await openDisplay();
   s = await state();
   t.eq('partly invalid value: valid parts kept, others default', [s.shape, s.depth, s.primaryBg], ['round', 'flat', 'rgb(43, 76, 126)']);
 

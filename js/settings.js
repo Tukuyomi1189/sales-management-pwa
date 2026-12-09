@@ -17,6 +17,8 @@
 
   function renderWorkspaceCode() {
     workspaceCodeDisplay.textContent = window.Cloud.getWorkspaceId();
+    // 閉じた見出しにもコードを出し、開かなくても確認できるようにする
+    $('workspace-code-summary').textContent = window.Cloud.getWorkspaceId();
   }
 
   workspaceCodeCopyButton.addEventListener('click', async () => {
@@ -247,6 +249,7 @@
       sw.style.setProperty('--swatch', Display.accentFor(sw.dataset.accent));
     }
     presetHint.textContent = preset ? PRESET_HINT : '色・角の形・影を個別に調整しています。テーマを選ぶと、まとめて切り替わります。';
+    $('display-settings-summary').textContent = preset ? Display.PRESETS[preset].label : '個別に調整';
   }
 
   function changeDisplay(update, message) {
