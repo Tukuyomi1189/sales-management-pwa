@@ -26,7 +26,10 @@
 
   const snapshotOf = (path) => {
     const docs = load()[path] || {};
-    return { docs: Object.entries(docs).map(([id, data]) => ({ id, data: () => JSON.parse(JSON.stringify(data)), metadata: { hasPendingWrites: pending.has(`${path}/${id}`) } })) };
+    return {
+      metadata: { fromCache: false },
+      docs: Object.entries(docs).map(([id, data]) => ({ id, data: () => JSON.parse(JSON.stringify(data)), metadata: { hasPendingWrites: pending.has(`${path}/${id}`) } })),
+    };
   };
   const notify = (path) => setTimeout(() => listeners.forEach((l) => { if (!path || l.path === path) l.cb(snapshotOf(l.path)); }), 0);
   window.addEventListener('storage', (e) => { if (e.key === KEY) notify(null); });
@@ -62,7 +65,13 @@
     deleteDoc: (ref) => write(ref.path, ref.id, (c) => { delete c[ref.id]; }),
     getDocFromCache: async (ref) => docSnap(ref),
     getDoc: async (ref) => docSnap(ref),
-    getDocs: async (col) => { if (denied(col.path)) throw permErr(); return snapshotOf(col.path); },
+    // getDocs = サーバーからの読み取り。回数を window.__mockServerReads に数える(読み取り件数のテスト用)
+    getDocs: async (col) => {
+      if (denied(col.path)) throw permErr();
+      window.__mockServerReads = (window.__mockServerReads || 0) + 1;
+      return snapshotOf(col.path);
+    },
+    getDocsFromCache: async (col) => { if (denied(col.path)) throw permErr(); return snapshotOf(col.path); },
     onSnapshot: (col, a, b, c) => {
       const cb = typeof a === 'function' ? a : b;
       const err = typeof a === 'function' ? b : c;

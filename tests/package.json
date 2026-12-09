@@ -2,11 +2,14 @@
   "name": "sales-management-pwa-tests",
   "private": true,
   "type": "module",
-  "description": "End-to-end tests for the sales management PWA (Playwright + a Firestore look-alike).",
+  "description": "End-to-end tests for the sales management PWA (Playwright + a Firestore look-alike) and firestore.rules tests on the Firebase emulator.",
   "scripts": {
     "test": "node run.mjs"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "6.0.0",
+    "firebase": "13.4.0",
+    "firebase-tools": "15.38.1",
     "playwright": "1.63.0"
   }
 }

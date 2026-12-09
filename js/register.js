@@ -109,14 +109,6 @@
   const clearCartButton = $('cart-clear-button');
 
   const categoryTabs = $('register-category-tabs');
-  const arrangeButton = $('tile-arrange-button');
-  const arrangeBar = $('arrange-bar');
-  const arrangeHint = $('arrange-hint');
-  const arrangeResetButton = $('arrange-reset-button');
-  const arrangeCancelButton = $('arrange-cancel-button');
-  const arrangeDoneButton = $('arrange-done-button');
-  const arrangeMoveControls = $('arrange-move-controls');
-  const arrangeSelectedLabel = $('arrange-selected-label');
   const cartAgeBanner = $('cart-age-banner');
   const cartPanel = document.querySelector('.register__cart');
   const cartToggleButton = $('cart-toggle-button');
@@ -474,8 +466,8 @@
     }
     const tile = event.target.closest('.product-tile');
     if (!tile) return;
-    if (arranging) {
-      handleArrangeTileTap(tile);
+    if (arrange.isArranging()) {
+      arrange.handleTileTap(tile);
       return;
     }
     addProductToCart(tile.dataset.productId);
@@ -503,316 +495,28 @@
     }
   });
 
-  // ---------- Arrange mode: tap-to-move (iPad/phone friendly) + long-press drag ----------
+  // ---------- Arrange mode (並べ替え): js/register-arrange.js ----------
 
-  const TOUCH_DRAG_HOLD_MS = 260;
-  const TOUCH_SCROLL_SLOP_PX = 10;
-  const MOUSE_DRAG_SLOP_PX = 6;
-
-  let arranging = false;
-  let selectedArrangeTile = null;
-  let press = null; // { tile, pointerId, pointerType, startX, startY, clientX, clientY, active, timer }
-  let autoScrollRaf = null;
-  let suppressArrangeClickUntil = 0;
-
-  function getGridTiles() {
-    return [...productGrid.querySelectorAll('.product-tile')];
-  }
-
-  function syncArrangeOrderBadges() {
-    const tiles = getGridTiles();
-    tiles.forEach((tile, index) => {
-      let badge = tile.querySelector('.product-tile__order');
-      if (!arranging) {
-        badge?.remove();
-        return;
+  const arrange = window.RegisterArrange.create({
+    productGrid,
+    productById,
+    tileKey,
+    saveTileOrder,
+    refreshProductsCache,
+    renderProductGrid,
+    animate,
+    onModeChange(on) {
+      if (on) {
+        // Show every button so the whole order can be arranged.
+        productSearchInput.value = '';
+        activeCategory = '';
+        renderCategoryTabs();
+        applyProductFilter();
       }
-      if (!badge) {
-        badge = document.createElement('span');
-        badge.className = 'product-tile__order';
-        badge.setAttribute('aria-hidden', 'true');
-        tile.appendChild(badge);
-      }
-      badge.textContent = String(index + 1);
-    });
-  }
-
-  function selectArrangeTile(tile) {
-    selectedArrangeTile = tile && productGrid.contains(tile) ? tile : null;
-    const tiles = getGridTiles();
-    for (const t of tiles) {
-      const selected = t === selectedArrangeTile;
-      t.classList.toggle('is-selected', selected);
-      if (arranging) t.setAttribute('aria-pressed', String(selected));
-      else t.removeAttribute('aria-pressed');
-    }
-
-    if (!arranging || !selectedArrangeTile) {
-      if (arrangeHint) arrangeHint.textContent = '動かす商品をタップ(または長押しドラッグ)';
-      if (arrangeMoveControls) arrangeMoveControls.hidden = true;
-      return;
-    }
-
-    const idx = tiles.indexOf(selectedArrangeTile);
-    const product = productById(selectedArrangeTile.dataset.productId);
-    if (arrangeHint) arrangeHint.textContent = '移動先の商品をタップするとそこへ移動します(もう一度タップで解除)';
-    if (arrangeMoveControls) arrangeMoveControls.hidden = false;
-    if (arrangeSelectedLabel) arrangeSelectedLabel.textContent = `選択中(#${idx + 1}): ${product ? product.name : ''}`;
-
-    for (const btn of arrangeMoveControls.querySelectorAll('[data-arrange-move]')) {
-      const action = btn.dataset.arrangeMove;
-      if (action === 'first' || action === 'prev') btn.disabled = idx <= 0;
-      else if (action === 'next' || action === 'last') btn.disabled = idx >= tiles.length - 1;
-    }
-  }
-
-  function moveTileRelativeTo(tile, target) {
-    if (!tile || !target || tile === target) return false;
-    const tiles = getGridTiles();
-    const fromIdx = tiles.indexOf(tile);
-    const toIdx = tiles.indexOf(target);
-    if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) return false;
-    if (fromIdx > toIdx) {
-      productGrid.insertBefore(tile, target);
-    } else {
-      productGrid.insertBefore(tile, target.nextElementSibling);
-    }
-    syncArrangeOrderBadges();
-    return true;
-  }
-
-  function moveTileToEnd(tile) {
-    const tiles = getGridTiles();
-    const last = tiles[tiles.length - 1];
-    if (!tile || !last || tile === last) return false;
-    productGrid.insertBefore(tile, last.nextElementSibling);
-    syncArrangeOrderBadges();
-    return true;
-  }
-
-  function handleArrangeTileTap(tile) {
-    if (Date.now() < suppressArrangeClickUntil) return;
-    if (!selectedArrangeTile) {
-      selectArrangeTile(tile);
-      return;
-    }
-    if (selectedArrangeTile === tile) {
-      selectArrangeTile(null);
-      return;
-    }
-    const movedTile = selectedArrangeTile;
-    if (moveTileRelativeTo(movedTile, tile)) {
-      animate(movedTile, [{ transform: 'scale(1.05)' }, { transform: 'scale(1)' }], { duration: 200, easing: 'ease-out' });
-    }
-    selectArrangeTile(null);
-  }
-
-  function moveSelectedByStep(action) {
-    if (!arranging || !selectedArrangeTile) return;
-    const tiles = getGridTiles();
-    const idx = tiles.indexOf(selectedArrangeTile);
-    if (idx === -1) return;
-    let moved = false;
-    if (action === 'first' && idx > 0) {
-      productGrid.insertBefore(selectedArrangeTile, tiles[0]);
-      moved = true;
-    } else if (action === 'prev' && idx > 0) {
-      productGrid.insertBefore(selectedArrangeTile, tiles[idx - 1]);
-      moved = true;
-    } else if (action === 'next' && idx < tiles.length - 1) {
-      productGrid.insertBefore(selectedArrangeTile, tiles[idx + 1].nextElementSibling);
-      moved = true;
-    } else if (action === 'last' && idx < tiles.length - 1) {
-      productGrid.insertBefore(selectedArrangeTile, tiles[tiles.length - 1].nextElementSibling);
-      moved = true;
-    }
-    if (moved) {
-      syncArrangeOrderBadges();
-      selectArrangeTile(selectedArrangeTile);
-      selectedArrangeTile.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
-      animate(selectedArrangeTile, [{ transform: 'scale(1.04)' }, { transform: 'scale(1)' }], { duration: 180, easing: 'ease-out' });
-    }
-  }
-
-  function cancelPress() {
-    if (!press) return;
-    clearTimeout(press.timer);
-    if (autoScrollRaf) {
-      cancelAnimationFrame(autoScrollRaf);
-      autoScrollRaf = null;
-    }
-    if (press.active) {
-      press.tile.classList.remove('is-dragging');
-      productGrid.classList.remove('is-dragging-active');
-      suppressArrangeClickUntil = Date.now() + 350;
-    }
-    press = null;
-  }
-
-  function setArranging(on) {
-    cancelPress();
-    arranging = on;
-    productGrid.classList.toggle('is-arranging', on);
-    arrangeBar.hidden = !on;
-    arrangeButton.hidden = on;
-    if (on) {
-      // Show every button so the whole order can be arranged.
-      productSearchInput.value = '';
-      activeCategory = '';
-      renderCategoryTabs();
-      applyProductFilter();
-    }
-    syncArrangeOrderBadges();
-    selectArrangeTile(null);
-    for (const t of categoryTabs.querySelectorAll('.category-tab')) t.disabled = on;
-    productSearchInput.disabled = on;
-  }
-
-  function currentTileOrder() {
-    return getGridTiles()
-      .map((t) => productById(t.dataset.productId))
-      .filter(Boolean)
-      .map(tileKey);
-  }
-
-  arrangeButton.addEventListener('click', () => setArranging(true));
-
-  arrangeDoneButton.addEventListener('click', async () => {
-    saveTileOrder(currentTileOrder());
-    setArranging(false);
-    await refreshProductsCache();
-    renderProductGrid();
-    window.App.showToast('ボタンの並びを保存しました。');
+      for (const t of categoryTabs.querySelectorAll('.category-tab')) t.disabled = on;
+      productSearchInput.disabled = on;
+    },
   });
-
-  arrangeCancelButton.addEventListener('click', () => {
-    setArranging(false);
-    renderProductGrid();
-    window.App.showToast('並べ替えをキャンセルしました。');
-  });
-
-  arrangeResetButton.addEventListener('click', async () => {
-    saveTileOrder(null);
-    await refreshProductsCache();
-    renderProductGrid();
-    if (arranging) {
-      syncArrangeOrderBadges();
-      selectArrangeTile(null);
-    }
-    window.App.showToast('商品コード順に戻しました。');
-  });
-
-  arrangeMoveControls.addEventListener('click', (event) => {
-    const btn = event.target.closest('[data-arrange-move]');
-    if (!btn) return;
-    moveSelectedByStep(btn.dataset.arrangeMove);
-  });
-
-  function tileUnderPointer(x, y) {
-    if (!press) return null;
-    for (const el of document.elementsFromPoint(x, y)) {
-      const tile = el.closest?.('.product-tile');
-      if (tile && tile !== press.tile && productGrid.contains(tile)) return tile;
-    }
-    return null;
-  }
-
-  function updateDragTarget(x, y) {
-    if (!press?.active) return;
-    const target = tileUnderPointer(x, y);
-    if (target) {
-      moveTileRelativeTo(press.tile, target);
-      return;
-    }
-    const tiles = getGridTiles();
-    const last = tiles[tiles.length - 1];
-    if (last && last !== press.tile) {
-      const r = last.getBoundingClientRect();
-      if (y > r.bottom || (y >= r.top && x > r.right)) {
-        moveTileToEnd(press.tile);
-      }
-    }
-  }
-
-  function runAutoScroll() {
-    autoScrollRaf = null;
-    if (!press?.active) return;
-    const box = productGrid.getBoundingClientRect();
-    const edge = 56;
-    let delta = 0;
-    if (press.clientY < box.top + edge) {
-      delta = -Math.max(4, Math.round(((box.top + edge - press.clientY) / edge) * 14));
-    } else if (press.clientY > box.bottom - edge) {
-      delta = Math.max(4, Math.round(((press.clientY - (box.bottom - edge)) / edge) * 14));
-    }
-    if (delta !== 0) {
-      const prev = productGrid.scrollTop;
-      productGrid.scrollTop += delta;
-      if (productGrid.scrollTop !== prev) updateDragTarget(press.clientX, press.clientY);
-    }
-    autoScrollRaf = requestAnimationFrame(runAutoScroll);
-  }
-
-  function activateDrag() {
-    if (!press || press.active || !arranging) return;
-    press.active = true;
-    selectArrangeTile(null);
-    press.tile.classList.add('is-dragging');
-    productGrid.classList.add('is-dragging-active');
-    press.tile.setPointerCapture?.(press.pointerId);
-    navigator.vibrate?.(15);
-    if (!autoScrollRaf) autoScrollRaf = requestAnimationFrame(runAutoScroll);
-  }
-
-  productGrid.addEventListener('pointerdown', (event) => {
-    if (!arranging) return;
-    const tile = event.target.closest('.product-tile');
-    if (!tile || (event.pointerType === 'mouse' && event.button !== 0)) return;
-    cancelPress();
-    press = {
-      tile,
-      pointerId: event.pointerId,
-      pointerType: event.pointerType,
-      startX: event.clientX,
-      startY: event.clientY,
-      clientX: event.clientX,
-      clientY: event.clientY,
-      active: false,
-      timer: null,
-    };
-    if (event.pointerType !== 'mouse') {
-      press.timer = setTimeout(activateDrag, TOUCH_DRAG_HOLD_MS);
-    }
-  });
-
-  productGrid.addEventListener('pointermove', (event) => {
-    if (!press || event.pointerId !== press.pointerId) return;
-    press.clientX = event.clientX;
-    press.clientY = event.clientY;
-    if (!press.active) {
-      const dist = Math.hypot(event.clientX - press.startX, event.clientY - press.startY);
-      if (press.pointerType !== 'mouse') {
-        if (dist > TOUCH_SCROLL_SLOP_PX) cancelPress();
-      } else if (dist > MOUSE_DRAG_SLOP_PX) {
-        activateDrag();
-      }
-      return;
-    }
-    event.preventDefault();
-    updateDragTarget(event.clientX, event.clientY);
-  });
-
-  function endDrag(event) {
-    if (!press || (event && event.pointerId !== press.pointerId)) return;
-    cancelPress();
-  }
-  // Prevent the browser from hijacking an active long-press drag into a scroll gesture
-  // (CSS touch-action is latched at touchstart, so non-passive touchmove is needed once held).
-  productGrid.addEventListener('touchmove', (event) => {
-    if (press?.active) event.preventDefault();
-  }, { passive: false });
-  productGrid.addEventListener('pointerup', endDrag);
-  productGrid.addEventListener('pointercancel', endDrag);
 
   // ---------- Cart (receipt-style rows) ----------
 
@@ -1521,7 +1225,7 @@
     if (registerPanel.hidden) return; // activate() reloads when the register is opened
     clearTimeout(productReloadTimer);
     productReloadTimer = setTimeout(() => {
-      if (arranging) return; // 「完了」 reloads anyway; don't shuffle buttons under a dragging finger
+      if (arrange.isArranging()) return; // 「完了」 reloads anyway; don't shuffle buttons under a dragging finger
       reloadProducts();
     }, 150);
   }
@@ -1559,18 +1263,18 @@
   window.PaymentMethods = PAYMENT_METHODS;
   window.Router.onViewActivate('sales', activate);
   window.addEventListener('hashchange', () => {
-    if (arranging && location.hash.replace('#', '') !== 'sales') {
-      setArranging(false);
+    if (arrange.isArranging() && location.hash.replace('#', '') !== 'sales') {
+      arrange.setArranging(false);
       renderProductGrid();
     }
   });
   window.addEventListener('app-inventory-mode-change', () => {
-    if (productsCache.length > 0 && !arranging) {
+    if (productsCache.length > 0 && !arrange.isArranging()) {
       renderProductGrid();
       refreshStockNotes();
     }
   });
   window.addEventListener('app-sales-counts-change', () => {
-    if (!isStockManaged() && !arranging) refreshTileSoldCounts();
+    if (!isStockManaged() && !arrange.isArranging()) refreshTileSoldCounts();
   });
 })();

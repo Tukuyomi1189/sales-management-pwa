@@ -42,10 +42,24 @@
     setTimeout(() => location.reload(), 800);
   });
 
+  /**
+   * 旧ローカル売上のクラウド上のID。端末内の番号(1, 2, 3…)は他の端末と重なるので使わず、
+   * 売上の中身(登録日時・日付・明細)のハッシュから決める。同じ売上なら何度アップロードしても
+   * 同じIDになって上書きされ(重複しない)、別の端末の売上とは重ならない。
+   * ハッシュを作れない環境(secure context 以外)では null を返し、従来どおり新しいIDで登録する。
+   */
+  async function legacySaleCloudId(sale) {
+    if (!window.crypto?.subtle) return null;
+    const key = JSON.stringify([sale.createdAt ?? null, sale.date ?? null, sale.items ?? null]);
+    const digest = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
+    const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+    return `legacy-${hex.slice(0, 32)}`;
+  }
+
   workspaceMigrateButton.addEventListener('click', async () => {
     const ok = window.confirm(
       'この端末にローカル保存されている過去の売上データを、現在の共有コードのクラウドにアップロードします。' +
-      '在庫数は変更されません。同じデータを2回アップロードすると重複するのでご注意ください。続けますか?'
+      '在庫数は変更されません。同じデータをもう一度アップロードしても重複せず、上書きされます。続けますか?'
     );
     if (!ok) return;
 
@@ -57,8 +71,14 @@
         return;
       }
       // Their ids are this device's IndexedDB numbers (1, 2, 3…), which other devices also
-      // use: drop them so each upload gets new ids instead of overwriting another device's.
-      await window.SalesDB.bulkImport(localSales.map(({ id, ...rest }) => rest));
+      // use: replace them with content-based ids (see legacySaleCloudId) so an upload never
+      // overwrites another device's sale, and uploading twice doesn't duplicate.
+      const prepared = [];
+      for (const { id, ...rest } of localSales) {
+        const cloudId = await legacySaleCloudId(rest);
+        prepared.push(cloudId ? { ...rest, id: cloudId } : rest);
+      }
+      await window.SalesDB.bulkImport(prepared);
       showWorkspaceMessage(`${localSales.length}件のローカル売上データをアップロードしました。`);
     } catch (err) {
       console.error(err);

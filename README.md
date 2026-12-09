@@ -114,6 +114,7 @@ js/db.js                Firestoreベースの売上・商品・イベントのCR
 js/router.js            ハッシュベースのタブ切り替えルーター
 js/products.js          商品マスタ画面のロジック
 js/register.js          レジ画面のロジック(商品ボタン・カート・会計ダイアログ・支払い方法の定義)
+js/register-arrange.js  レジ画面の「並べ替え」モード(タップで移動・長押しドラッグ。register.js から呼ばれる)
 js/history.js           売上履歴画面のロジック(一覧・編集・削除・JSON入出力)
 js/settings.js          設定画面のロジック(共有コード・お預かりボタン・在庫数の表示・旧データのアップロード)
 js/reports.js           レポート画面のロジック(期間集計・SVGグラフ・ランキング)
@@ -123,7 +124,7 @@ js/app.js               アプリ共通処理(トースト通知・SW登録・�
 service-worker.js       アプリシェルのキャッシュ戦略(オフライン動作の要)
 manifest.json           PWAマニフェスト
 firebase.json            Firebase CLI設定(Firestoreルールのデプロイ先指定)
-firestore.rules          Firestoreセキュリティルール(共有コード単位のアクセス制御。共有コード配下の sales・products・events などをまとめて許可)
+firestore.rules          Firestoreセキュリティルール(共有コード単位のアクセス制御。共有コード配下の sales・products・events だけを許可し、必須フィールドの型とサイズを確認)
 icons/                  ホーム画面アイコン一式(通常 / maskable、192px・512px)
 docs/操作マニュアル.pdf  操作マニュアル(画像入り)
 tests/                  自動テスト(Playwright。下の「テスト」を参照)
@@ -148,7 +149,7 @@ tests/                  自動テスト(Playwright。下の「テスト」を参
 2. 別の端末で同じデータを見たい場合、その端末の「設定」タブで「別のコードに参加」を押し、1で確認したコードを入力する(入力後ページが再読み込みされます)。参加できるのは**8文字以上の英数字**のコードだけです(小文字・空白・ハイフンは自動で直します)。すでに端末で使っている短いコードはそのまま使えます
 3. 以降、どちらの端末で売上を登録・編集・削除しても、もう一方の端末にリアルタイムに反映されます(オンライン時)
 4. オフライン中に登録した売上は端末内にキューイングされ、オンラインに復帰すると自動的に同期されます。まだクラウドに送れていない売上があるあいだは、画面右上に **「未同期 ◯件」** が出ます(押すと売上履歴へ)。閉場後は、全端末でこの表示が消えたことを確かめてから片付けてください
-5. Firestore導入前からローカル(IndexedDB)に残っている売上データがある場合は、「ローカルの売上データをアップロード」ボタンで現在の共有コードのクラウドに移行できます(在庫数は変更されません。二重アップロードすると重複するので注意)
+5. Firestore導入前からローカル(IndexedDB)に残っている売上データがある場合は、「ローカルの売上データをアップロード」ボタンで現在の共有コードのクラウドに移行できます(在庫数は変更されません。クラウド上のIDは売上の中身から決まるので、もう一度アップロードしても重複せず上書きされます)
 
 ### 重要な注意点
 - **共有コードはパスワードとして扱ってください。** ログインの仕組みがないため、コードを知っている人は誰でもそのデータを読み書きできます([firestore.rules](firestore.rules)参照)。自動で作られるコードはブラウザの暗号用乱数で生成した8文字(約1.1兆通り)です。
@@ -160,6 +161,9 @@ tests/                  自動テスト(Playwright。下の「テスト」を参
 ### セキュリティ設定のメモ
 - Firebase の Web API キーには **参照元(HTTPリファラー)制限** をかけてあります。許可されているのは本番ドメイン(`https://tukuyomi1189.github.io/*`)と、ローカル開発でよく使うポート(`localhost`/`127.0.0.1` の 8080・8000・3000)のみです。別のポートでローカル動作確認をする場合は、[Google Cloud Console の認証情報ページ](https://console.cloud.google.com/apis/credentials?project=sales-management-pwa-36ea0c)からそのポートを許可リストに追加してください。
 - このAPIキー自体は(Firebase の仕様上)公開されて問題ない値です。実際のデータアクセス制御は上記の共有コード方式と `firestore.rules` が担っています。参照元制限は「万一キーが別サイトに流用されても、本来のドメイン以外からは動かない」ようにする多層防御です。
+- [firestore.rules](firestore.rules) は、共有コード配下の `sales`・`products`・`events` だけを読み書きできるようにし、書き込み時に必須フィールドの型(売上の `items`・`totalAmount`・`date`、商品の `name`・`price`・`stock`、イベントの `name`・`startDate`)と、フィールド数・明細数・文字数の上限を確認します。共有コードの形式は確認しません(古いバージョンで参加した短いコードも使い続けられるように)。
+  - **新しいコレクションを使うときは、ルールにも `match` を追加してください。** 追加し忘れると本番でそのデータが保存できません(`tests/static/firestore-rules.check.mjs` が追加漏れを検出します)
+  - ルールはアプリのデプロイ(GitHub Pages)とは別に、Firebase CLI で反映します: `firebase deploy --only firestore:rules`
 
 ## オフライン環境での使用方法
 
@@ -191,13 +195,18 @@ python -m http.server 8080
 ```bash
 cd tests
 npm ci
-npx playwright install chromium   # 初回のみ
+npx playwright install chromium   # 初回のみ(ルールのテストには別途 Java 21 以上が必要)
 node run.mjs                      # すべて実行(約2分)
 node run.mjs data-integrity       # 名前に一致するものだけ実行
 ```
 
 - **GitHub での自動実行**: プルリクエストを作る・更新するたびに `.github/workflows/test.yml` が全テストを実行し、結果がプルリクエストに表示されます(master へのマージ後にも実行)。失敗したときはスクリーンショットなどを「Artifacts」から取得できます
 - **`static/service-worker.check.mjs`**(ブラウザなし): 画面が読み込むファイルがすべて `PRECACHE_URLS` に入っているか、Firebase SDK のバージョンが `js/firebase-init.js` と一致しているか、アプリのファイルを変えたのに `CACHE_VERSION` を上げ忘れていないか(プルリクエストのときだけ。`BASE_REF=master node static/service-worker.check.mjs` で手元でも確認できる)
+- **`static/firestore-rules.check.mjs`**(ブラウザなし): アプリが使うコレクションすべてに `firestore.rules` の `match` があるか、何でも許可するワイルドカードが残っていないか、すべての `allow` がサインイン済みを条件にしているか
+- **`rules/firestore-rules.test.mjs`**(Firebase エミュレータ): `firestore.rules` を読み込んだエミュレータに実際に読み書きして、アプリが書く形の売上・商品・イベント(在庫の `increment`、JSON インポートで型が揃わないデータ、ルール導入前からある古いデータを含む)が通ること、未ログイン・想定外のコレクション・必須フィールドの欠落や型違い・上限超えが拒否されることを確かめる
+  - **Java(JDK 21 以上)が必要です。** Java がない環境では `run.mjs` はこのテストを SKIP と表示して飛ばします(GitHub の自動実行では Java を入れて必ず実行し、Java がなければ失敗にします)
+  - エミュレータはポート 8181 で起動します([firebase.json](firebase.json) の `emulators`)。初回はエミュレータ本体(約140MB)をダウンロードします。Firebase へのログインは不要です(`demo-` で始まる架空のプロジェクトIDで、PCの中だけで動きます)
+  - 別のルールファイルで試すとき(古いルールでテストが失敗するかの確認など)は `RULES_FILE=/path/to/old.rules node run.mjs rules`
 - **`unit/workspace-code.test.mjs`**(ブラウザなし): 共有コードの生成(暗号用乱数・8文字)と、参加できるコードの条件
 - **`e2e/*.test.mjs`**(画面操作):
 
@@ -215,7 +224,8 @@ node run.mjs data-integrity       # 名前に一致するものだけ実行
 | `phone-layout` | スマホの画面(下のタブ・明細シート・全画面のお会計・…その他) |
 | `data-integrity` | 商品編集で在庫が戻らない・バックアップの二重読み込み・編集後のお預かり/お釣り |
 | `service-worker` | 本物の service worker でのオフライン起動と会計、マニュアルPDFが開けること |
-| `sync-and-tidy` | 「未同期 ◯件」の表示、会計で商品の更新日時が変わらないこと、旧ローカル売上のアップロード、manifest |
+| `sync-and-tidy` | 「未同期 ◯件」の表示、会計で商品の更新日時が変わらないこと、旧ローカル売上のアップロード(2回目も重複しない)、manifest |
+| `sales-read-cost` | 売上を購読している間は、レポート・履歴の再読み込みでサーバーから全件を読み直さないこと(Firestore の読み取り件数の節約)、他の端末の売上も反映されること |
 | `safety` | 細工したバックアップや共有データでスクリプトが動かないこと、顧客機能の削除(以前の売上の顧客の記録は残る)、売上インポートの上書き確認 |
 
 古いコードに対してテストを動かすときは `APP_ROOT=/path/to/old/copy node e2e/data-integrity.test.mjs` のように指定します(不具合を直す前に、テストがその不具合を捉えているかの確認に使える)。

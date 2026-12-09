@@ -147,9 +147,12 @@
       }
     }
 
+    // 複数タブ対応: 単一タブ用(persistentSingleTabManager)だと、2つ目のタブ(ブラウザで
+    // 開いたままのタブとホーム画面アプリの併用など)はオフライン用の永続キャッシュを使えず、
+    // そのタブでオフライン中に登録した売上はタブを閉じると失われる。
     const firestore = firestoreMod.initializeFirestore(app, {
       localCache: firestoreMod.persistentLocalCache({
-        tabManager: firestoreMod.persistentSingleTabManager({}),
+        tabManager: firestoreMod.persistentMultipleTabManager(),
       }),
     });
 

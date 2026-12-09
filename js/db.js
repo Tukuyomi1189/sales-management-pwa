@@ -215,6 +215,29 @@ function syncInBackground(writePromise, label) {
   });
 }
 
+/**
+ * 売上コレクションのリアルタイム購読の状況(SalesDB.getAll がキャッシュを使ってよいかの判断用)。
+ * count: 動いている購読の数 / synced: サーバーと同期済みのスナップショットを受け取ったか。
+ * acquire() は購読1つにつき1回だけ効く release 関数を返す(エラー後の解除で二重に減らさない)。
+ */
+const liveSales = {
+  count: 0,
+  synced: false,
+  acquire() {
+    liveSales.count++;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      liveSales.count--;
+      if (liveSales.count <= 0) {
+        liveSales.count = 0;
+        liveSales.synced = false;
+      }
+    };
+  },
+};
+
 /** Read a sale, preferring the local cache (instant; the live subscription keeps it warm) over a server round trip. */
 async function readSaleDoc(fs, docRef) {
   try {
@@ -296,11 +319,27 @@ const SalesDB = {
     return snap.exists() ? { id: snap.id, ...snap.data() } : undefined;
   },
 
-  /** One-time fetch (works offline against the local Firestore cache too). */
+  /**
+   * One-time fetch (works offline against the local Firestore cache too).
+   *
+   * 売上コレクションをリアルタイム購読中で、サーバーと同期済みのスナップショットを一度でも
+   * 受け取っていれば、ローカルキャッシュは購読によって最新に保たれている。その場合は
+   * キャッシュから読むので、レポート画面を開くたびに全件をサーバーから読み直さない
+   * (Firestore の無料枠は1日あたりの読み取り件数で決まり、売上が増えるほど効いてくる)。
+   * app.js が起動時から売上を購読しているので、通常はこちらの経路になる。
+   */
   async getAll() {
     const { fs } = await window.Cloud.ready;
     const col = await salesCollection();
-    const snap = await fs.getDocs(col);
+    let snap = null;
+    if (liveSales.count > 0 && liveSales.synced && typeof fs.getDocsFromCache === 'function') {
+      try {
+        snap = await fs.getDocsFromCache(col);
+      } catch (err) {
+        console.warn('SalesDB.getAll: cache read failed, reading from the server instead:', err);
+      }
+    }
+    if (!snap) snap = await fs.getDocs(col);
     return sortSales(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
   },
 
@@ -316,17 +355,30 @@ const SalesDB = {
       if (cancelled) return;
       window.Cloud.ready.then(({ fs }) => {
         if (cancelled) return;
+        const release = liveSales.acquire();
         // includeMetadataChanges: also fire when a local write finishes syncing,
         // so the list can drop its "同期待ち" marker. `pending` is UI-only state
         // (never written back to Firestore; stripped on JSON export).
-        unsubscribe = fs.onSnapshot(col, { includeMetadataChanges: true }, (snap) => {
+        const stop = fs.onSnapshot(col, { includeMetadataChanges: true }, (snap) => {
+          // サーバーと同期したスナップショット(fromCache: false)を受け取った = キャッシュが最新
+          if (!snap.metadata?.fromCache) liveSales.synced = true;
           callback(sortSales(snap.docs.map((d) => ({ id: d.id, ...d.data(), pending: d.metadata.hasPendingWrites }))));
-        }, (err) => console.error('SalesDB.subscribe error:', err));
+        }, (err) => {
+          console.error('SalesDB.subscribe error:', err);
+          release(); // エラーで購読が止まったので、もうキャッシュの鮮度は保証されない
+        });
+        unsubscribe = () => {
+          stop();
+          release();
+        };
       });
     });
     return () => {
       cancelled = true;
-      if (unsubscribe) unsubscribe();
+      if (unsubscribe) {
+        unsubscribe();
+        unsubscribe = null;
+      }
     };
   },
 

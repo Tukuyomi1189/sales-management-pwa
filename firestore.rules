@@ -1,16 +1,84 @@
 rules_version = '2';
 
-// Access model: no per-user accounts. Any signed-in client (anonymous auth,
-// see js/firebase-init.js) that knows a workspace's shared code can read/write
-// that workspace's data. The workspace code itself is the access control —
-// treat it like a shared password, not a public identifier.
+// アクセスモデル: ユーザーごとのアカウントはない。サインイン済み(匿名認証、
+// js/firebase-init.js 参照)で共有コードを知っている端末は、そのワークスペースの
+// データを読み書きできる。共有コードそのものがアクセス制御なので、公開IDではなく
+// 共有パスワードとして扱うこと。
 //
-// Every collection directly under a workspace (sales, products, events, and any
-// added later) follows that same rule, so adding a feature needs no rule change.
+// それに加えて、ここでは次の3つで守る:
+//   1. 書き込めるのはアプリが使う3つのコレクション(sales / products / events)だけ。
+//      新しいコレクションを足すときはここにも match を追加する
+//      (tests/static/firestore-rules.check.mjs が追加漏れを検出する)。
+//   2. アプリが必ず書くフィールドの型を確認する(壊れたデータで他の端末の画面が止まらないように)。
+//   3. 1件あたりのフィールド数・明細数・文字数に上限を設ける(巨大なデータの書き込みを防ぐ)。
+//
+// 共有コードの形式はここでは確認しない。古いバージョンで参加したコード(短いもの・記号を
+// 含むもの)も、その端末では使い続けられる仕様だから(js/firebase-init.js の workspaceIdProblem 参照)。
+//
+// 更新(update)では request.resource.data は「更新後のドキュメント全体」なので、既存の
+// フィールドもまとめて検証される。既存データが通らない条件は足さないこと。
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /workspaces/{workspaceId}/{collection}/{docId} {
-      allow read, write: if request.auth != null;
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    // フィールドがない・null・数値のどれか
+    function optNumber(field) {
+      return !(field in incoming())
+        || incoming()[field] == null
+        || incoming()[field] is number;
+    }
+
+    // 売上: SalesDB.add / update / bulkImport はどの経路でも items(配列)・totalAmount(calcTotal の
+    // 数値)・date(文字列)を書く。note や createdAt は JSON インポートで型が揃わないことがあるので見ない。
+    function validSale() {
+      return incoming().keys().size() <= 40
+        && incoming().items is list
+        && incoming().items.size() <= 500
+        && incoming().totalAmount is number
+        && incoming().date is string
+        && incoming().date.size() <= 20;
+    }
+
+    // 商品: 名前は必須(フォーム・JSONインポートとも名前のない商品は作らない)。単価と在庫は
+    // どの経路でも Number() してから書くので数値に限る(在庫の increment もここを通る)。
+    // code / note などは JSON インポートで数値のまま入ることがあるので見ない。
+    function validProduct() {
+      return incoming().keys().size() <= 40
+        && incoming().name is string
+        && incoming().name.size() <= 500
+        && optNumber('price')
+        && optNumber('stock');
+    }
+
+    // イベント: EventDB.start / addPast が必ず name と startDate を書く
+    function validEvent() {
+      return incoming().keys().size() <= 40
+        && incoming().name is string
+        && incoming().name.size() <= 500
+        && incoming().startDate is string
+        && incoming().startDate.size() <= 20;
+    }
+
+    match /workspaces/{workspaceId}/sales/{saleId} {
+      allow read, delete: if signedIn();
+      allow create, update: if signedIn() && validSale();
+    }
+
+    match /workspaces/{workspaceId}/products/{productId} {
+      allow read, delete: if signedIn();
+      allow create, update: if signedIn() && validProduct();
+    }
+
+    match /workspaces/{workspaceId}/events/{eventId} {
+      allow read, delete: if signedIn();
+      allow create, update: if signedIn() && validEvent();
     }
   }
 }

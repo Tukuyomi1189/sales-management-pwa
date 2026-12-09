@@ -2,7 +2,7 @@
 // - 「未同期 ◯件」: クラウドに送れていない売上があるあいだ、どの画面でも右上に件数が出る。
 //   送れたら消える。押すと売上履歴へ。
 // - 在庫の増減(会計)では商品の更新日時が変わらない(商品マスタの並びが会計で入れ替わらない)。
-// - 旧ローカル売上のアップロードは端末内の番号(1, 2, 3…)をIDに使わない(他の端末の売上を上書きしない)。
+// - 旧ローカル売上のアップロードは端末内の番号(1, 2, 3…)をIDに使わない(他の端末の売上を上書きしない)。2回アップロードしても重複しない。
 // - manifest.json: 画面の向きを固定しない、説明が今の機能に合っている。
 import { runTest, startServer, launchBrowser, watchErrors, IPAD, PHONE } from '../lib/harness.mjs';
 
@@ -87,6 +87,11 @@ await runTest('sync-and-tidy', async (t) => {
     await page.waitForTimeout(500);
     t.eq('upload message', await page.locator('#workspace-message').innerText(), '1件のローカル売上データをアップロードしました。');
     t.eq('the other device\'s sale is not overwritten', await page.evaluate(async () => (await window.SalesDB.getAll()).map((s) => s.note).sort()), ['other device', 'this device']);
+    // 2回目のアップロードは同じID(売上の中身のハッシュ)で上書きされ、重複しない
+    await page.locator('#workspace-migrate-button').click();
+    await page.waitForTimeout(500);
+    t.eq('uploading twice does not duplicate', await page.evaluate(async () => (await window.SalesDB.getAll()).map((s) => s.note).sort()), ['other device', 'this device']);
+    t.match('legacy sale gets a content-based id', await page.evaluate(async () => (await window.SalesDB.getAll()).find((s) => s.note === 'this device').id), /^legacy-[0-9a-f]{32}$/);
   }
 
   // ===== manifest =====
