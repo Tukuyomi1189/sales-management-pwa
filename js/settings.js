@@ -156,6 +156,38 @@
     showTenderMessage('初期値に戻しました。');
   });
 
+  // ---------- 在庫管理モード (per device; stored by js/app.js) ----------
+
+  const inventoryModeRadios = document.querySelectorAll('input[name="settings-inventory-mode"]');
+  const inventoryModeMessage = $('inventory-mode-message');
+  const showStockSetting = $('show-stock-setting');
+  const settingsHelpButton = $('settings-help-button');
+
+  function renderInventoryModeSettings() {
+    const mode = window.App?.getInventoryMode?.() || 'managed';
+    for (const radio of inventoryModeRadios) radio.checked = radio.value === mode;
+    if (showStockSetting) showStockSetting.hidden = mode === 'count_only';
+  }
+
+  for (const radio of inventoryModeRadios) {
+    radio.addEventListener('change', () => {
+      if (!radio.checked || !window.App?.setInventoryMode) return;
+      const mode = window.App.setInventoryMode(radio.value);
+      renderInventoryModeSettings();
+      if (inventoryModeMessage) {
+        inventoryModeMessage.textContent = mode === 'count_only'
+          ? '「在庫を管理しないモード」に切り替えました(在庫数は増減せず、販売数のみ積み上げます)。'
+          : '「在庫管理モード」に切り替えました(会計に応じて在庫を自動増減します)。';
+      }
+    });
+  }
+
+  if (settingsHelpButton) {
+    settingsHelpButton.addEventListener('click', () => window.App?.openHelp?.());
+  }
+
+  window.addEventListener('app-inventory-mode-change', renderInventoryModeSettings);
+
   // ---------- 在庫数の表示 (per device; stored by js/register.js) ----------
 
   const showStockInput = $('show-stock-input');
@@ -169,6 +201,8 @@
 
   window.Router.onViewActivate('settings', () => {
     renderWorkspaceCode();
+    renderInventoryModeSettings();
+    if (inventoryModeMessage) inventoryModeMessage.textContent = '';
     loadTenderSettings();
     showStockInput.checked = window.RegisterView.getShowStock();
     showStockMessage.textContent = '';

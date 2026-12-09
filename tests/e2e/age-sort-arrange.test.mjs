@@ -85,7 +85,7 @@ await runTest('age-sort-arrange', async (t) => {
   t.eq('mouse drag moves the button to the front', (await tileNames())[0], srcName);
   t.eq('no cart add while arranging', await page.locator('.cart-row').count(), 0);
 
-  // --- arrange: finger drag (CDP touch events) the last button to 2nd place ---
+  // --- arrange: long-press finger drag (CDP touch events) the last button to 2nd place ---
   const cdp = await ctx.newCDPSession(page);
   const last = await tiles.last().boundingBox();
   const second = await tiles.nth(1).boundingBox();
@@ -94,15 +94,33 @@ await runTest('age-sort-arrange', async (t) => {
   const from = { x: last.x + last.width / 2, y: last.y + last.height / 2 };
   const to = { x: second.x + 10, y: second.y + second.height / 2 };
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: tp(from.x, from.y) });
+  await page.waitForTimeout(300); // hold briefly to activate touch drag (normal swipes scroll)
   for (let i = 1; i <= 12; i++) {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: tp(from.x + (to.x - from.x) * i / 12, from.y + (to.y - from.y) * i / 12) });
   }
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   t.eq('finger drag moves the button', (await tileNames())[1], lastName);
   t.eq('the page did not scroll during the drag', await page.evaluate(() => scrollY), 0);
+
+  // --- arrange: tap-to-move & step buttons & cancel ---
+  await page.waitForTimeout(400);
+  const beforeTapMove = await tileNames();
+  await tiles.nth(4).click();
+  t.eq('step move bar shown on tap', await page.locator('#arrange-move-controls').isVisible(), true);
+  await tiles.nth(2).click();
+  const afterTapMove = await tileNames();
+  t.eq('tap-to-move places 5th tile at 3rd position', afterTapMove[2], beforeTapMove[4]);
+  await tiles.nth(2).click();
+  await page.locator('[data-arrange-move="first"]').click();
+  t.eq('step button moves selected tile to first', (await tileNames())[0], beforeTapMove[4]);
   await page.locator('#arrange-done-button').click();
   t.eq('arrange ends', await page.locator('#arrange-bar').isHidden(), true);
   const arranged = await tileNames();
+  await page.locator('#tile-arrange-button').click();
+  await tiles.nth(0).click();
+  await page.locator('[data-arrange-move="last"]').click();
+  await page.locator('#arrange-cancel-button').click();
+  t.eq('cancel discards unsaved order', await tileNames(), arranged);
   await page.reload();
   await page.waitForSelector('.product-tile');
   t.eq('order kept after reload', await tileNames(), arranged);

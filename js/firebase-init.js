@@ -74,6 +74,25 @@
     return clean;
   }
 
+  let authError = null;
+
+  function classifyAuthError(err) {
+    const text = `${err?.code || ''} ${err?.message || ''}`;
+    if (/requests-from-referer|referer.*blocked|api-key-not-valid/i.test(text)) {
+      const origin = typeof location !== 'undefined' && location.origin ? location.origin : '現在のURL';
+      return {
+        kind: 'referrer-blocked',
+        message: `このURL(${origin})はFirebase APIキーの許可リスト外のためクラウド同期できません(ローカルには保存されます)。ポート8080/8000/3000で開くか許可設定を確認してください。`,
+        raw: err,
+      };
+    }
+    return {
+      kind: 'auth-failed',
+      message: String(err?.message || err || '認証に失敗しました'),
+      raw: err,
+    };
+  }
+
   const ready = (async () => {
     const [{ initializeApp }, authMod, firestoreMod] = await Promise.all([
       import(`${BASE}/firebase-app.js`),
@@ -84,15 +103,49 @@
     const app = initializeApp(firebaseConfig);
     const auth = authMod.getAuth(app);
 
-    await new Promise((resolve, reject) => {
+    const ensureSignedIn = async () => {
+      if (auth.currentUser) {
+        authError = null;
+        return auth.currentUser;
+      }
+      const cred = await authMod.signInAnonymously(auth);
+      authError = null;
+      return cred.user;
+    };
+
+    // Wait for Auth to restore any persisted session first (works offline without
+    // making a network call). Only call signInAnonymously when no session exists.
+    const restoredUser = await new Promise((resolve, reject) => {
       const unsubscribe = authMod.onAuthStateChanged(auth, (user) => {
-        if (user) {
-          unsubscribe();
-          resolve(user);
-        }
-      }, reject);
-      authMod.signInAnonymously(auth).catch(reject);
+        unsubscribe();
+        resolve(user);
+      }, (err) => {
+        unsubscribe();
+        reject(err);
+      });
     });
+
+    if (!restoredUser) {
+      try {
+        await ensureSignedIn();
+      } catch (err) {
+        authError = classifyAuthError(err);
+        if (authError.kind === 'referrer-blocked') {
+          console.error(authError.message, err);
+        } else {
+          console.warn('Initial anonymous sign-in deferred (likely offline):', err);
+          const retrySignIn = () => {
+            ensureSignedIn()
+              .then(() => window.removeEventListener('online', retrySignIn))
+              .catch((retryErr) => {
+                authError = classifyAuthError(retryErr);
+                console.warn('Deferred anonymous sign-in failed:', retryErr);
+              });
+          };
+          window.addEventListener('online', retrySignIn);
+        }
+      }
+    }
 
     const firestore = firestoreMod.initializeFirestore(app, {
       localCache: firestoreMod.persistentLocalCache({
@@ -107,5 +160,12 @@
     console.error('Cloud sync initialization failed:', err);
   });
 
-  window.Cloud = { ready, getWorkspaceId, setWorkspaceId, normalizeWorkspaceId, workspaceIdProblem };
+  window.Cloud = {
+    ready,
+    getWorkspaceId,
+    setWorkspaceId,
+    normalizeWorkspaceId,
+    workspaceIdProblem,
+    getAuthError: () => authError,
+  };
 })();

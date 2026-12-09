@@ -23,6 +23,7 @@
     <h1>売上管理ツール</h1>
   </div>
   <div class="app-header__actions">
+    <button type="button" id="header-help-button" class="btn btn--ghost btn--sm header-help-btn" aria-label="ヘルプを開く">？ ヘルプ</button>
     <span id="connection-status" class="status-pill status-pill--online" role="status">
       <span class="status-pill__dot"></span>
       <span id="connection-status-text">オンライン</span>
@@ -61,11 +62,25 @@
         </div>
         <button type="button" id="tile-arrange-button" class="btn btn--ghost btn--sm register__arrange">並べ替え</button>
       </div>
-      <!-- Arrange mode: drag product buttons into any order (saved per device, keyed by product code) -->
+      <!-- Arrange mode: tap-to-move (iPad/phone friendly) + long-press drag (saved per device, keyed by product code) -->
       <div id="arrange-bar" class="arrange-bar" hidden>
-        <span class="arrange-bar__hint">ボタンをドラッグして好きな位置へ動かせます</span>
-        <button type="button" id="arrange-reset-button" class="btn btn--ghost btn--sm">コード順に戻す</button>
-        <button type="button" id="arrange-done-button" class="btn btn--primary btn--sm">完了</button>
+        <div class="arrange-bar__top">
+          <span id="arrange-hint" class="arrange-bar__hint">動かす商品をタップ(または長押しドラッグ)</span>
+          <div class="arrange-bar__actions">
+            <button type="button" id="arrange-reset-button" class="btn btn--ghost btn--sm">コード順に戻す</button>
+            <button type="button" id="arrange-cancel-button" class="btn btn--ghost btn--sm">キャンセル</button>
+            <button type="button" id="arrange-done-button" class="btn btn--primary btn--sm">完了</button>
+          </div>
+        </div>
+        <div id="arrange-move-controls" class="arrange-move-controls" hidden>
+          <span id="arrange-selected-label" class="arrange-move-controls__label"></span>
+          <div class="arrange-move-controls__btns">
+            <button type="button" class="btn btn--ghost btn--sm" data-arrange-move="first" aria-label="先頭へ移動">⇤ 先頭</button>
+            <button type="button" class="btn btn--ghost btn--sm" data-arrange-move="prev" aria-label="1つ前へ移動">◀ 前へ</button>
+            <button type="button" class="btn btn--ghost btn--sm" data-arrange-move="next" aria-label="1つ後ろへ移動">次へ ▶</button>
+            <button type="button" class="btn btn--ghost btn--sm" data-arrange-move="last" aria-label="末尾へ移動">末尾 ⇥</button>
+          </div>
+        </div>
       </div>
       <div id="sale-product-grid" class="product-grid"></div>
     </section>
@@ -250,7 +265,27 @@
 
   <section class="panel" aria-labelledby="register-settings-heading">
     <h2 id="register-settings-heading" class="panel__title">レジの設定(この端末)</h2>
-    <div class="field field--check show-stock-setting">
+    <div class="field inventory-mode-setting">
+      <span class="field-label">在庫管理モード</span>
+      <div class="mode-switch" role="radiogroup" aria-label="在庫管理モード">
+        <label class="mode-option">
+          <input type="radio" name="settings-inventory-mode" value="managed" checked />
+          <span class="mode-option__body">
+            <strong>在庫管理モード</strong>
+            <small>会計に応じて在庫を自動減算・復元します。在庫切れ・在庫不足を表示します。</small>
+          </span>
+        </label>
+        <label class="mode-option">
+          <input type="radio" name="settings-inventory-mode" value="count_only" />
+          <span class="mode-option__body">
+            <strong>在庫を管理しないモード</strong>
+            <small>商品マスタの在庫数はそのまま保持し、販売数だけをシンプルに積み上げます。</small>
+          </span>
+        </label>
+      </div>
+      <span id="inventory-mode-message" class="form-message" role="status" aria-live="polite"></span>
+    </div>
+    <div class="field field--check show-stock-setting" id="show-stock-setting">
       <span class="field-label">在庫数の表示</span>
       <label class="check-label" for="show-stock-input">
         <input type="checkbox" id="show-stock-input" />
@@ -275,6 +310,12 @@
         <span id="tender-settings-message" class="form-message" role="status" aria-live="polite"></span>
       </div>
     </form>
+  </section>
+
+  <section class="panel" aria-labelledby="help-settings-heading">
+    <h2 id="help-settings-heading" class="panel__title">ヘルプ・使い方</h2>
+    <p class="tagline">即売会前の準備や当日の流れ、各機能の使い方をオフラインでも確認できます。</p>
+    <button type="button" id="settings-help-button" class="btn btn--ghost">？ 使い方・ヘルプを見る</button>
   </section>
 </section>
 
@@ -370,6 +411,9 @@
 <!-- ============ 商品マスタ ============ -->
 <section class="view" data-view-panel="products" hidden>
   <p class="tagline">商品マスタ管理 — 同じ共有コードの端末すべてで共有されます(在庫も共通)。オフラインでも利用でき、つながったときに同期されます。</p>
+  <p id="product-mode-banner" class="mode-banner" role="status" hidden>
+    現在「在庫を管理しないモード」です。商品マスタの登録在庫はそのまま保持され、会計による増減は行われません(在庫数の入力は任意です)。
+  </p>
   <div id="product-cloud-banner" class="cloud-banner" role="status" hidden>
     <span id="product-cloud-banner-text"></span>
     <button type="button" id="product-cloud-banner-button" class="btn btn--primary btn--sm" hidden>この端末の商品をクラウドへアップロード</button>
@@ -553,6 +597,25 @@
         <input type="date" id="event-end-date" />
       </div>
     </div>
+    <div id="event-mode-field" class="field" hidden>
+      <span class="field-label">在庫の扱い</span>
+      <div class="mode-switch mode-switch--compact" role="radiogroup" aria-label="イベントの在庫管理モード">
+        <label class="mode-option">
+          <input type="radio" name="event-start-mode" value="managed" checked />
+          <span class="mode-option__body">
+            <strong>在庫管理モード</strong>
+            <small>開始時在庫を記録し、締め後に在庫を照合</small>
+          </span>
+        </label>
+        <label class="mode-option">
+          <input type="radio" name="event-start-mode" value="count_only" />
+          <span class="mode-option__body">
+            <strong>在庫を管理しないモード</strong>
+            <small>在庫は変えず、販売数だけを積み上げ</small>
+          </span>
+        </label>
+      </div>
+    </div>
     <p id="event-form-hint" class="field-hint"></p>
     <p id="event-form-message" class="form-message" role="status"></p>
     <div class="event-form__actions">
@@ -560,6 +623,106 @@
       <button type="submit" id="event-form-submit" class="btn btn--primary">開始する</button>
     </div>
   </form>
+</dialog>
+
+<dialog id="help-dialog" class="help-dialog" aria-labelledby="help-dialog-title">
+  <div class="help-dialog__head">
+    <h2 id="help-dialog-title">使い方・ヘルプ</h2>
+    <button type="button" class="btn btn--ghost btn--sm" data-help-close>閉じる</button>
+  </div>
+  <div class="help-dialog__body">
+    <div class="help-search">
+      <label for="help-search-input" class="sr-only">ヘルプを検索</label>
+      <input type="search" id="help-search-input" placeholder="キーワードで探す(例: 精算、無償、並べ替え、在庫なし、オフライン)" autocomplete="off" />
+    </div>
+    <div id="help-sections" class="help-sections">
+      <details class="help-card" open data-help-item>
+        <summary>1. 即売会前の準備(3ステップ)</summary>
+        <div class="help-card__body">
+          <ol class="help-steps">
+            <li><strong>ホーム画面に追加する</strong><br />iPad / iPhone は Safari とホーム画面アプリでデータ保存先が別々です。<strong>先にホーム画面へ追加</strong>してから、ホーム画面のアイコンで起動して使い始めてください。</li>
+            <li><strong>商品マスタを登録する</strong><br />「商品マスタ」タブで商品名・単価(無償配布は 0 円)・商品コード・在庫数などを登録します。合同サークルや委託がある場合は「精算先」、成人向けなどには「年齢確認」を設定できます。</li>
+            <li><strong>複数端末で共有する場合(任意)</strong><br />「設定」タブの<strong>共有コード</strong>を別の端末で「別のコードに参加」に入力すると、売上・商品マスタ(在庫含む)・イベントがリアルタイムに共有されます。</li>
+          </ol>
+        </div>
+      </details>
+
+      <details class="help-card" open data-help-item>
+        <summary>2. 当日の流れ(イベント開始 → 会計 → 締め・精算)</summary>
+        <div class="help-card__body">
+          <ul class="help-list">
+            <li><strong>イベント開始</strong>: 「商品マスタ」の「イベントを開始」からイベント名・開催日・在庫の扱い(在庫管理 / 在庫管理なし)を選んでスタートします。</li>
+            <li><strong>お会計</strong>: レジ画面で商品ボタンをタップ → 「お会計」 → 「ちょうど」や金額ボタン(押すたび加算)・テンキーでお預かり額を入力 → 「会計を確定」。直前の会計間違いは完了画面の「この会計を取り消す」で戻せます。</li>
+            <li><strong>イベントを締める</strong>: 閉場後、全端末の右上に「未同期 ◯件」が出ていないことを確認して「イベントを締める」を押します。</li>
+            <li><strong>精算・在庫の照合</strong>: 「レポート」タブで期間からイベントを選ぶと、そのイベントだけの売上・精算(精算先ごと)・在庫の照合(または販売数集計)を確認して CSV で保存できます。</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="help-card" data-help-item>
+        <summary>在庫管理モード / 在庫を管理しないモード</summary>
+        <div class="help-card__body">
+          <ul class="help-list">
+            <li><strong>在庫管理モード</strong>: 会計のたびに商品在庫を自動減算(削除・編集時は自動復元)し、在庫切れ・在庫不足を表示します。イベント締め後は開始時在庫と終了時在庫を照合できます。</li>
+            <li><strong>在庫を管理しないモード</strong>: 商品マスタの登録情報や在庫数には一切触れず、<strong>実際に売り上げた数だけをシンプルに積み上げ</strong>ます。レジ画面には「販売 ○点」(共有コード内の全端末合算)が表示され、在庫切れ・在庫不足警告は出ません。</li>
+            <li>切り替えは「設定」タブ、または「イベントを開始」ダイアログから行えます。</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="help-card" data-help-item>
+        <summary>レジボタンの並べ替え(スマホ・iPad対応)</summary>
+        <div class="help-card__body">
+          <ul class="help-list">
+            <li>レジ画面の「並べ替え」を押すと、すべての商品に順番番号(1, 2, 3…)が付きます。</li>
+            <li><strong>タップで移動</strong>: 動かしたい商品をタップして選択 → 普通にスクロール → 移動先の商品をタップするとそこへ移動します。選択中に表示される「先頭 / 前へ / 次へ / 末尾」ボタンで1つずつ微調整もできます。</li>
+            <li><strong>長押しドラッグ</strong>: ボタンを少し長押し(約0.3秒)してからドラッグしても移動できます(PCはそのままドラッグ可能)。</li>
+            <li>「完了」で保存、「キャンセル」で変更破棄、「コード順に戻す」で初期順に戻ります。</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="help-card" data-help-item>
+        <summary>無償配布(在庫の共有)・年齢確認・在庫数を隠す</summary>
+        <div class="help-card__body">
+          <ul class="help-list">
+            <li><strong>在庫の共有(無償配布など)</strong>: 「新刊(P-01, ¥1,000, 在庫30)」に対して「新刊(無償)(P-01F, ¥0)」を作り、「在庫を共有する商品」に P-01 を選ぶと、どちらを会計しても P-01 の在庫を共通消費しつつ、売上・レポートでは有償/無償を分けて数えられます。</li>
+            <li><strong>年齢確認マーク</strong>: 「年齢確認が必要な商品」にチェックすると、レジ・カート・会計画面・売上履歴に赤い「年齢確認」印が表示されます(会計は止めません)。</li>
+            <li><strong>在庫数の表示オン/オフ</strong>: 在庫管理モード中にお客様へ残り数を隠したい場合は、「設定」タブの「在庫数の表示」をオフにできます(「在庫切れ」のみ表示)。</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="help-card" data-help-item>
+        <summary>オフライン動作・同期・お預かりボタン設定</summary>
+        <div class="help-card__body">
+          <ul class="help-list">
+            <li><strong>オフラインでも完全に動作</strong>: 一度読み込めば電波の弱い会場でも会計できます。未送信の売上があると画面上部に「未同期 ○件」と表示され、オンライン復帰時に自動で同期されます。</li>
+            <li><strong>お預かりボタンのカスタマイズ</strong>: 「設定」タブの「お預かりボタンの金額」で、会計画面の金額ボタンを即売会の頒布価格に合わせて変更できます(例: 500, 1000, 5000)。</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="help-card" data-help-item>
+        <summary>困ったときは(よくある質問)</summary>
+        <div class="help-card__body">
+          <dl class="help-faq">
+            <dt>間違えて会計を確定してしまった</dt>
+            <dd>完了画面が出ている間は「この会計を取り消す」で即取り消し(商品がカートに戻ります)。閉じた後は「売上履歴」タブから該当の売上を「編集」または「削除」できます。</dd>
+            <dt>「アプリの新しいバージョンがあります」と表示された</dt>
+            <dd>「再読み込みする」を押すと最新版へ切り替わります。登録済みの商品・売上データは消えません。</dd>
+            <dt>ローカル開発環境でクラウド同期エラーが出る</dt>
+            <dd>Firebase API キーの参照元制限により、ローカル確認はポート 8080 / 8000 / 3000 を使用してください。</dd>
+          </dl>
+        </div>
+      </details>
+    </div>
+    <p id="help-empty-state" class="empty-state" hidden>該当するヘルプ項目が見つかりませんでした。</p>
+  </div>
+  <div class="help-dialog__foot">
+    <span class="field-hint">オフライン環境でもいつでも閲覧できます</span>
+    <button type="button" class="btn btn--primary" data-help-close>閉じる</button>
+  </div>
 </dialog>
 
 <script src="js/firebase-init.js"></script>

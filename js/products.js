@@ -34,6 +34,7 @@
   formCloseButton.addEventListener('click', () => { resetForm(); setFormOpen(false); });
   const stockSourceHint = document.getElementById('field-stock-source-hint');
   const stockReq = document.getElementById('field-stock-req');
+  const modeBanner = document.getElementById('product-mode-banner');
 
   const formModeLabel = document.getElementById('form-mode-label');
   const submitButton = document.getElementById('submit-button');
@@ -57,6 +58,7 @@
   let editingOriginalStock = null; // 在庫数 shown when editing started (see handleSubmit)
 
   const esc = (s) => window.App.escapeHtml(s);
+  const isStockManaged = () => (window.App?.isStockManaged ? window.App.isStockManaged() : true);
 
   // ---------- Shared stock (在庫を共有する商品) ----------
   // A product with `stockSourceCode` uses the stock of the product with that code (see
@@ -104,10 +106,14 @@
 
   function syncStockFieldState() {
     const linked = !!stockSourceField.value;
+    const managed = isStockManaged();
+    if (modeBanner) modeBanner.hidden = managed;
     stockField.disabled = linked;
-    stockField.required = !linked;
-    stockReq.hidden = linked;
-    stockField.placeholder = linked ? '共有元の在庫を使用' : '例: 10';
+    stockField.required = !linked && managed;
+    stockReq.hidden = linked || !managed;
+    stockField.placeholder = linked
+      ? '共有元の在庫を使用'
+      : (managed ? '例: 10' : '任意(管理しないモード中は増減しません)');
     if (linked) stockField.value = '';
   }
 
@@ -134,8 +140,8 @@
     codeField.value = product.code || '';
     nameField.value = product.name || '';
     categoryField.value = product.category || '';
-    priceField.value = product.price ?? '';
-    stockField.value = product.stock ?? '';
+    priceField.value = product.price != null ? String(product.price) : '';
+    stockField.value = product.stock != null ? String(product.stock) : '';
     editingOriginalStock = Number(product.stock) || 0;
     unitField.value = product.unit || '';
     noteField.value = product.note || '';
@@ -155,12 +161,14 @@
   }
 
   function readFormValues() {
+    const priceRaw = String(priceField.value ?? '').trim();
+    const stockRaw = String(stockField.value ?? '').trim();
     return {
       code: codeField.value.trim(),
       name: nameField.value.trim(),
       category: categoryField.value.trim(),
-      price: Number(priceField.value),
-      stock: Number(stockField.value),
+      price: priceRaw === '' ? NaN : Number(priceRaw),
+      stock: stockRaw === '' ? NaN : Number(stockRaw),
       unit: unitField.value.trim(),
       note: noteField.value.trim(),
       stockSourceCode: stockSourceField.value.trim(),
@@ -175,6 +183,16 @@
     if (values.stockSourceCode) {
       if (values.stockSourceCode === values.code) return '自分自身とは在庫を共有できません。';
       values.stock = 0; // unused: the source product's stock is used
+    } else if (!isStockManaged()) {
+      const editing = editingId ? allProducts.find((p) => p.id === editingId) : null;
+      if (String(stockField.value ?? '').trim() === '') {
+        values.stock = editing ? (Number(editing.stock) || 0) : 0;
+      } else if (editing && values.stock === (Number(editing.stock) || 0)) {
+        // Allow saving edits to other fields even when untouched existing stock is negative.
+        values.stock = Number(editing.stock) || 0;
+      } else if (!Number.isInteger(values.stock) || values.stock < 0) {
+        return '在庫数には0以上の整数を入力してください。';
+      }
     } else if (!Number.isInteger(values.stock) || values.stock < 0) {
       return '在庫数には0以上の整数を入力してください。';
     }
@@ -273,6 +291,9 @@
   }
 
   function effectiveStock(p) {
+    if (!isStockManaged() && window.App?.getSoldCount) {
+      return window.App.getSoldCount(p);
+    }
     const source = sourceCodeOf(p) ? stockSourceOf(p) : null;
     return Number((source || p).stock) || 0;
   }
@@ -309,7 +330,9 @@
 
   function renderSortHeaders() {
     syncSortSelect();
+    const managed = isStockManaged();
     for (const btn of sortButtons) {
+      if (btn.dataset.sort === 'stock') btn.textContent = managed ? '在庫数' : '販売数';
       const active = btn.dataset.sort === sortState.key;
       btn.classList.toggle('is-active', active);
       btn.dataset.dir = active ? sortState.dir : '';
@@ -355,16 +378,29 @@
     tableBody.innerHTML = '';
     emptyState.hidden = products.length !== 0;
 
+    const managed = isStockManaged();
+    const scopeLabel = window.App?.getSoldScopeLabel ? window.App.getSoldScopeLabel() : '本日';
     const fragment = document.createDocumentFragment();
     for (const p of products) {
       const tr = document.createElement('tr');
       const source = sourceCodeOf(p) ? stockSourceOf(p) : null;
-      const isLow = Number((source || p).stock) <= LOW_STOCK_THRESHOLD;
-      const stockCell = sourceCodeOf(p)
-        ? (source
-          ? `<span class="stock-badge stock-badge--shared ${isLow ? 'stock-badge--low' : ''}" title="${esc(source.name)} と在庫を共有">${esc(source.stock)}</span><span class="payment-detail">${esc(codeOf(source))} と共有</span>`
-          : `<span class="stock-badge stock-badge--low">共有元なし</span><span class="payment-detail">${esc(sourceCodeOf(p))} が見つかりません</span>`)
-        : `<span class="stock-badge ${isLow ? 'stock-badge--low' : ''}">${esc(p.stock)}</span>`;
+      let stockCell;
+      if (managed) {
+        const isLow = Number((source || p).stock) <= LOW_STOCK_THRESHOLD;
+        stockCell = sourceCodeOf(p)
+          ? (source
+            ? `<span class="stock-badge stock-badge--shared ${isLow ? 'stock-badge--low' : ''}" title="${esc(source.name)} と在庫を共有">${esc(source.stock)}</span><span class="payment-detail">${esc(codeOf(source))} と共有</span>`
+            : `<span class="stock-badge stock-badge--low">共有元なし</span><span class="payment-detail">${esc(sourceCodeOf(p))} が見つかりません</span>`)
+          : `<span class="stock-badge ${isLow ? 'stock-badge--low' : ''}">${esc(p.stock)}</span>`;
+      } else {
+        const sold = window.App?.getSoldCount ? window.App.getSoldCount(p) : 0;
+        const pausedInfo = sourceCodeOf(p)
+          ? (source
+            ? `${esc(codeOf(source))} と共有(登録在庫 ${esc(source.stock)}・停止中)`
+            : `${esc(sourceCodeOf(p))} が見つかりません`)
+          : `登録在庫: ${esc(p.stock)} (停止中)`;
+        stockCell = `<span class="stock-badge stock-badge--sold" title="${esc(scopeLabel)}の販売数">${sold}</span><span class="payment-detail">${pausedInfo}</span>`;
+      }
 
       tr.innerHTML = `
         <td class="p-code">${window.App.escapeHtml(p.code) || '-'}</td>
@@ -389,13 +425,21 @@
 
   function updateSummary(visibleProducts) {
     const totalItems = allProducts.length;
-    // Shared-stock products don't hold stock of their own — don't count it twice.
-    const owners = allProducts.filter((p) => !sourceCodeOf(p) || !stockSourceOf(p));
-    const totalStock = owners.reduce((sum, p) => sum + (Number(p.stock) || 0), 0);
-    const totalValue = owners.reduce((sum, p) => sum + (Number(p.stock) || 0) * (Number(p.price) || 0), 0);
     const shown = visibleProducts.length;
-
-    let text = `登録件数: ${totalItems}件 / 在庫合計: ${totalStock} / 在庫評価額: ${window.App.formatCurrency(totalValue)}`;
+    let text;
+    if (isStockManaged()) {
+      // Shared-stock products don't hold stock of their own — don't count it twice.
+      const owners = allProducts.filter((p) => !sourceCodeOf(p) || !stockSourceOf(p));
+      const totalStock = owners.reduce((sum, p) => sum + (Number(p.stock) || 0), 0);
+      const totalValue = owners.reduce((sum, p) => sum + (Number(p.stock) || 0) * (Number(p.price) || 0), 0);
+      text = `登録件数: ${totalItems}件 / 在庫合計: ${totalStock} / 在庫評価額: ${window.App.formatCurrency(totalValue)}`;
+    } else {
+      const scopeLabel = window.App?.getSoldScopeLabel ? window.App.getSoldScopeLabel() : '本日';
+      const totalSold = window.App?.getSoldCount
+        ? allProducts.reduce((sum, p) => sum + window.App.getSoldCount(p), 0)
+        : 0;
+      text = `登録件数: ${totalItems}件 / ${scopeLabel}販売合計: ${totalSold}点 (在庫管理オフ)`;
+    }
     if (shown !== totalItems) {
       text = `表示中: ${shown}件 / ` + text;
     }
@@ -565,7 +609,26 @@
     liveTimer = setTimeout(() => { refreshList(); renderCloudBanner(); }, 150);
   });
 
+  function syncModeUI() {
+    syncStockFieldState();
+    renderSortHeaders();
+    if (allProducts.length > 0) {
+      const visible = filterProducts(allProducts, searchInput.value);
+      renderTable(visible);
+      updateSummary(visible);
+    }
+  }
+
+  window.addEventListener('app-inventory-mode-change', syncModeUI);
+  window.addEventListener('app-sales-counts-change', () => {
+    if (!isStockManaged() && allProducts.length > 0) {
+      const visible = filterProducts(allProducts, searchInput.value);
+      renderTable(visible);
+      updateSummary(visible);
+    }
+  });
+
   renderSortHeaders();
   window.ProductsView = { refreshList, renderCloudBanner };
-  window.Router.onViewActivate('products', () => { refreshList(); renderCloudBanner(); });
+  window.Router.onViewActivate('products', () => { syncStockFieldState(); renderSortHeaders(); refreshList(); renderCloudBanner(); });
 })();
