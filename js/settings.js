@@ -131,50 +131,77 @@
 
   const tenderForm = $('tender-settings-form');
   const tenderInput = $('tender-amounts-input');
-  const tenderPreview = $('tender-amounts-preview');
+  const tenderList = $('tender-amounts-preview');
   const tenderReset = $('tender-amounts-reset');
   const tenderMessage = $('tender-settings-message');
+  const MAX_TENDER_AMOUNTS = window.RegisterView.maxTenderAmounts;
 
   function showTenderMessage(message, isError = false) {
     tenderMessage.textContent = message;
     tenderMessage.classList.toggle('is-error', isError);
   }
 
-  function renderTenderPreview(amounts) {
+  // 会計画面と同じ並び(「ちょうど」+ 金額)で表示し、金額ごとに × の削除ボタンを付ける。
+  // 残り1つのときは消せない(空にすると初期値に戻ってしまうため)。
+  function renderTenderList(amounts) {
     const fmt = (n) => window.App.formatCurrency(n);
-    tenderPreview.innerHTML = '<span class="tender-chip tender-chip--exact">ちょうど</span>' +
-      amounts.map((n) => `<span class="tender-chip">+${fmt(n)}</span>`).join('');
+    const removable = amounts.length > 1;
+    tenderList.innerHTML = '<span class="tender-chip tender-chip--exact" role="listitem">ちょうど</span>' +
+      amounts.map((n) => `<span class="tender-chip" role="listitem">+${fmt(n)}` +
+        (removable ? `<button type="button" class="tender-chip__remove" data-tender-remove="${n}" aria-label="+${fmt(n)} を削除">×</button>` : '') +
+        '</span>').join('');
   }
 
   function loadTenderSettings() {
-    const amounts = window.RegisterView.getTenderAmounts();
-    tenderInput.value = amounts.join(', ');
-    renderTenderPreview(amounts);
+    // 追加欄の入力途中の値は残す(タブを切り替えた直後に入力しても消えないように)
+    renderTenderList(window.RegisterView.getTenderAmounts());
     showTenderMessage('');
   }
 
-  tenderInput.addEventListener('input', () => {
-    renderTenderPreview(window.RegisterView.parseTenderAmounts(tenderInput.value));
-    showTenderMessage('');
-  });
+  tenderInput.addEventListener('input', () => showTenderMessage(''));
 
+  // 追加: スマホの数字キーボードで1つずつ入れられるようにする。
+  // 「300 500」や「300,500」のように複数まとめて貼り付けた場合も受け付ける。
   tenderForm.addEventListener('submit', (event) => {
     event.preventDefault();
-    const amounts = window.RegisterView.parseTenderAmounts(tenderInput.value);
-    if (amounts.length === 0) {
-      showTenderMessage('金額を1つ以上入力してください(例: 300, 500, 1000)。', true);
+    const fmt = (n) => window.App.formatCurrency(n);
+    const current = window.RegisterView.getTenderAmounts();
+    const input = window.RegisterView.parseTenderAmounts(tenderInput.value);
+    if (input.length === 0) {
+      showTenderMessage('1〜1,000,000 の金額を入力してください(例: 500)。', true);
       return;
     }
-    const saved = window.RegisterView.setTenderAmounts(amounts);
-    tenderInput.value = saved.join(', ');
-    renderTenderPreview(saved);
-    showTenderMessage('保存しました。次の会計から反映されます。');
+    const added = input.filter((n) => !current.includes(n));
+    if (added.length === 0) {
+      showTenderMessage(`${input.map((n) => '+' + fmt(n)).join('・')} はすでにあります。`, true);
+      return;
+    }
+    if (current.length + added.length > MAX_TENDER_AMOUNTS) {
+      showTenderMessage(`金額ボタンは最大${MAX_TENDER_AMOUNTS}個です。× で削除してから追加してください。`, true);
+      return;
+    }
+    const saved = window.RegisterView.setTenderAmounts([...current, ...added]);
+    tenderInput.value = '';
+    renderTenderList(saved);
+    showTenderMessage(`${added.map((n) => '+' + fmt(n)).join('・')} を追加しました。次の会計から使えます。`);
+  });
+
+  tenderList.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-tender-remove]');
+    if (!button) return;
+    const amount = Number(button.dataset.tenderRemove);
+    const current = window.RegisterView.getTenderAmounts();
+    if (current.length <= 1) return;
+    const saved = window.RegisterView.setTenderAmounts(current.filter((n) => n !== amount));
+    renderTenderList(saved);
+    showTenderMessage(`+${window.App.formatCurrency(amount)} を削除しました。`);
+    // 削除したボタンが消えるので、フォーカスを追加欄へ移す
+    tenderInput.focus({ preventScroll: true });
   });
 
   tenderReset.addEventListener('click', () => {
     const saved = window.RegisterView.setTenderAmounts([]);
-    tenderInput.value = saved.join(', ');
-    renderTenderPreview(saved);
+    renderTenderList(saved);
     showTenderMessage('初期値に戻しました。');
   });
 

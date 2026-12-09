@@ -286,22 +286,21 @@
         <span class="field-hint">お客様に在庫数を見せたくないときはオフにします。オフでも「在庫切れ」は表示されます。この端末だけの設定です。</span>
         <span id="show-stock-message" class="form-message" role="status" aria-live="polite"></span>
       </div>
-      <form id="tender-settings-form" class="tender-settings" novalidate>
-        <div class="field">
-          <label for="tender-amounts-input">お預かりボタンの金額</label>
-          <input type="text" id="tender-amounts-input" inputmode="numeric" autocomplete="off" placeholder="例: 300, 500, 1000" />
-          <span class="field-hint">会計画面で「ちょうど」の後ろに並ぶボタンです。カンマかスペースで区切って最大8個(1000 のように桁区切りなしで入力)。押すたびにお預かりに加算されます(例: 500を2回で¥1,000)。</span>
-        </div>
-        <div class="tender-settings__preview" aria-label="プレビュー">
-          <span class="tender-settings__preview-label">プレビュー</span>
-          <div id="tender-amounts-preview" class="tender-settings__chips"></div>
-        </div>
-        <div class="form-actions">
-          <button type="submit" class="btn btn--primary">保存する</button>
+      <div class="tender-settings">
+        <span class="field-label" id="tender-amounts-label">お預かりボタンの金額</span>
+        <!-- 会計画面と同じ並びで表示し、各ボタンの × で削除する(js/settings.js が描画) -->
+        <div id="tender-amounts-preview" class="tender-settings__chips" role="list" aria-labelledby="tender-amounts-label"></div>
+        <form id="tender-settings-form" class="tender-settings__add" novalidate>
+          <div class="field">
+            <label for="tender-amounts-input">追加する金額</label>
+            <input type="text" id="tender-amounts-input" inputmode="numeric" autocomplete="off" enterkeyhint="done" placeholder="例: 500" />
+          </div>
+          <button type="submit" class="btn btn--primary" id="tender-amounts-add">＋ 追加</button>
           <button type="button" id="tender-amounts-reset" class="btn btn--ghost">初期値に戻す</button>
-          <span id="tender-settings-message" class="form-message" role="status" aria-live="polite"></span>
-        </div>
-      </form>
+        </form>
+        <span id="tender-settings-message" class="form-message" role="status" aria-live="polite"></span>
+        <span class="field-hint">会計画面で「ちょうど」の後ろに並ぶボタンです(最大8個)。押すたびにお預かりに加算されます(例: 500を2回で¥1,000)。</span>
+      </div>
     </div>
   </details>
 
@@ -790,7 +789,7 @@
         <div class="help-card__body">
           <ul class="help-list">
             <li><strong>オフラインでも完全に動作</strong>: 一度読み込めば電波の弱い会場でも会計できます。未送信の売上があると画面上部に「未同期 ○件」と表示され、オンライン復帰時に自動で同期されます。</li>
-            <li><strong>お預かりボタンのカスタマイズ</strong>: 「設定」タブの「お預かりボタンの金額」で、会計画面の金額ボタンを即売会の頒布価格に合わせて変更できます(例: 500, 1000, 5000)。</li>
+            <li><strong>お預かりボタンのカスタマイズ</strong>: 「設定」タブの「お預かりボタンの金額」で、会計画面の金額ボタンを即売会の頒布価格に合わせて変更できます。金額を入力して「＋ 追加」、いらないボタンは × で削除します。</li>
             <li><strong>見た目の変更</strong>: 「設定」タブの「表示の設定」で、テーマ(シンプル・従来・やわらか)、色、角の形、影、画面の明るさ(ライト・ダーク)を端末ごとに変えられます。以前の見た目に戻したいときはテーマの「従来」を選びます。</li>
           </ul>
         </div>

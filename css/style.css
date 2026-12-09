@@ -2021,19 +2021,27 @@ body:has(.view--register:not([hidden])) .app-footer {
   max-width: 560px;
 }
 
-.tender-settings .field input {
-  font-size: 16px;
-}
-
-.tender-settings__preview {
-  display: grid;
-  gap: 6px;
-}
-
-.tender-settings__preview-label {
+.tender-settings .field-label {
   font-size: 0.8rem;
   font-weight: 600;
   color: var(--color-text-muted);
+}
+
+.tender-settings .field input {
+  font-size: 16px; /* 16px 以上: iOS で入力時に拡大しない */
+  width: 9em;
+}
+
+/* 追加欄: 金額の入力・追加・初期値に戻すを横に並べる(狭い画面では折り返す) */
+.tender-settings__add {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tender-settings__add .btn {
+  min-height: 44px;
 }
 
 .tender-settings__chips {
@@ -2049,6 +2057,47 @@ body:has(.view--register:not([hidden])) .app-footer {
   background: var(--color-bg);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+
+.tender-settings__chips .tender-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+}
+
+.tender-settings__chips .tender-chip:has(.tender-chip__remove) {
+  padding-right: 4px;
+}
+
+/* × は指で押しやすいよう 36px 角を確保する */
+.tender-chip__remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin: -4px 0;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 1.1rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .tender-chip__remove:hover {
+    background: color-mix(in srgb, var(--color-danger) 12%, transparent);
+    color: var(--color-danger);
+  }
+}
+
+.tender-chip__remove:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
 }
 
 .tender-chip--exact {
