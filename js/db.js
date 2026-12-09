@@ -206,6 +206,11 @@ function sortSales(all) {
 function syncInBackground(writePromise, label) {
   writePromise.catch((err) => {
     console.error(`SalesDB ${label} sync failed:`, err);
+    const authErr = window.Cloud?.getAuthError?.();
+    if (authErr?.kind === 'referrer-blocked') {
+      window.App?.showToast(authErr.message, true);
+      return;
+    }
     window.App?.showToast(`クラウドへの同期に失敗しました(${label}): ${err.message}`, true);
   });
 }
@@ -236,7 +241,9 @@ const SalesDB = {
     };
     const docRef = fs.doc(col); // auto-generated ID, known locally before any network I/O
     syncInBackground(fs.setDoc(docRef, record), '登録');
-    await adjustStockLocally(sale.items, -1);
+    if (record.stockManaged !== false) {
+      await adjustStockLocally(sale.items, -1);
+    }
     return docRef.id;
   },
 
@@ -249,8 +256,9 @@ const SalesDB = {
     if (!snap.exists()) throw new Error(`Sale with id ${id} not found`);
     const existing = snap.data();
 
+    const manageStock = existing.stockManaged !== false;
     // Revert stock impact of the old line items before applying the new ones.
-    await adjustStockLocally(existing.items, +1);
+    if (manageStock) await adjustStockLocally(existing.items, +1);
 
     const { date, createdAt, id: _id, ...safeChanges } = changes;
     const updated = {
@@ -266,7 +274,7 @@ const SalesDB = {
       updated.payment = { method: existing.payment.method };
     }
     syncInBackground(fs.updateDoc(docRef, updated), '更新');
-    await adjustStockLocally(updated.items || existing.items, -1);
+    if (manageStock) await adjustStockLocally(updated.items || existing.items, -1);
     return { ...existing, ...updated, id };
   },
 
@@ -275,7 +283,7 @@ const SalesDB = {
     const col = await salesCollection();
     const docRef = fs.doc(col, id);
     const snap = await readSaleDoc(fs, docRef);
-    if (snap.exists()) {
+    if (snap.exists() && snap.data().stockManaged !== false) {
       await adjustStockLocally(snap.data().items, +1);
     }
     syncInBackground(fs.deleteDoc(docRef), '削除');
@@ -827,31 +835,34 @@ const EventDB = (() => {
       return api.currentSync();
     },
 
-    /** 「イベントを開始」: records every product's stock as 開始時在庫. */
-    async start({ name, startDate, endDate }) {
+    /** 「イベントを開始」: records every product's stock as 開始時在庫 (unless count_only mode). */
+    async start({ name, startDate, endDate, inventoryMode }) {
       await start();
       const open = api.currentSync();
       if (open) throw new Error(`「${open.name}」が開催中です。先に締めてください。`);
       const dates = cleanDates({ startDate, endDate });
       const now = nowIso();
       const id = await newId();
+      const countOnly = inventoryMode === 'count_only';
       await write(id, {
         name: cleanName(name), ...dates,
         startedAt: now, closedAt: null,
-        startStock: await window.ProductDB.stockSnapshot(), endStock: null,
+        ...(countOnly ? { inventoryMode: 'count_only', startStock: null } : { startStock: await window.ProductDB.stockSnapshot() }),
+        endStock: null,
         createdAt: now, updatedAt: now,
       }, 'イベントの開始');
       return id;
     },
 
-    /** 「イベントを締める」: records every product's stock as 終了時在庫. */
+    /** 「イベントを締める」: records every product's stock as 終了時在庫 (unless count_only mode). */
     async close(id) {
       await start();
       const event = events.get(String(id));
       if (!event) throw new Error('イベントが見つかりません。');
       if (event.closedAt) throw new Error('このイベントはすでに締めてあります。');
       const now = nowIso();
-      await write(event.id, { closedAt: now, endStock: await window.ProductDB.stockSnapshot(), updatedAt: now }, 'イベントの締め');
+      const endStock = event.inventoryMode === 'count_only' ? null : await window.ProductDB.stockSnapshot();
+      await write(event.id, { closedAt: now, endStock, updatedAt: now }, 'イベントの締め');
     },
 
     /** A past event (no stock record): lets reports pick earlier sales by its dates. */

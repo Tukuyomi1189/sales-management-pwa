@@ -69,7 +69,158 @@
     }, action ? 6000 : 2600);
   }
 
-  window.App = { formatCurrency, formatDateTime, escapeHtml, showToast, isPhone: () => window.matchMedia('(max-width: 759px)').matches };
+  // ---------- Inventory mode (managed / count_only) & live sold-count cache ----------
+
+  const INVENTORY_MODE_KEY = 'sales-management-inventory-mode';
+  let inventoryMode = 'managed';
+  try {
+    if (localStorage.getItem(INVENTORY_MODE_KEY) === 'count_only') inventoryMode = 'count_only';
+  } catch { /* default managed */ }
+
+  let latestSales = [];
+  let soldById = new Map();
+  let soldByCode = new Map();
+  let soldByName = new Map();
+
+  function todayDateStr() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function recomputeSoldCounts() {
+    const current = window.EventDB?.currentSync?.();
+    const scoped = current && window.EventDB?.salesOf
+      ? window.EventDB.salesOf(current, latestSales)
+      : latestSales.filter((s) => s.date === todayDateStr());
+
+    const byId = new Map();
+    const byCode = new Map();
+    const byName = new Map();
+    for (const sale of scoped) {
+      for (const item of sale.items || []) {
+        const qty = Number(item.quantity) || 0;
+        if (qty <= 0) continue;
+        if (item.productId != null && item.productId !== '') {
+          const idKey = String(item.productId);
+          byId.set(idKey, (byId.get(idKey) || 0) + qty);
+        } else if (item.productCode) {
+          const codeKey = String(item.productCode).trim();
+          byCode.set(codeKey, (byCode.get(codeKey) || 0) + qty);
+        } else if (item.productName) {
+          const nameKey = String(item.productName).trim();
+          byName.set(nameKey, (byName.get(nameKey) || 0) + qty);
+        }
+      }
+    }
+    soldById = byId;
+    soldByCode = byCode;
+    soldByName = byName;
+    window.dispatchEvent(new CustomEvent('app-sales-counts-change'));
+  }
+
+  function getInventoryMode() {
+    return inventoryMode;
+  }
+
+  function isStockManaged() {
+    return inventoryMode !== 'count_only';
+  }
+
+  function setInventoryMode(mode) {
+    inventoryMode = mode === 'count_only' ? 'count_only' : 'managed';
+    try {
+      localStorage.setItem(INVENTORY_MODE_KEY, inventoryMode);
+    } catch { /* ignore */ }
+    window.dispatchEvent(new CustomEvent('app-inventory-mode-change', { detail: { mode: inventoryMode } }));
+    return inventoryMode;
+  }
+
+  function getSoldCount(product) {
+    if (!product) return 0;
+    const idKey = product.id != null && product.id !== '' ? String(product.id) : '';
+    const codeKey = String(product.code || '').trim();
+    const nameKey = String(product.name || '').trim();
+    return (idKey ? (soldById.get(idKey) || 0) : 0)
+      + (codeKey ? (soldByCode.get(codeKey) || 0) : 0)
+      + (nameKey ? (soldByName.get(nameKey) || 0) : 0);
+  }
+
+  function getSoldScopeLabel() {
+    return window.EventDB?.currentSync?.() ? 'イベント' : '本日';
+  }
+
+  // ---------- Help dialog (offline-available with keyword search) ----------
+
+  const headerHelpButton = document.getElementById('header-help-button');
+  const helpDialog = document.getElementById('help-dialog');
+  const helpSearchInput = document.getElementById('help-search-input');
+  const helpSections = document.getElementById('help-sections');
+  const helpEmptyState = document.getElementById('help-empty-state');
+
+  function filterHelp(query) {
+    if (!helpSections) return;
+    const q = String(query || '').trim().toLowerCase();
+    const cards = [...helpSections.querySelectorAll('[data-help-item]')];
+    let shown = 0;
+    cards.forEach((card, index) => {
+      const match = !q || (card.textContent || '').toLowerCase().includes(q);
+      card.hidden = !match;
+      if (match) {
+        shown++;
+        card.open = q ? true : index < 2;
+      }
+    });
+    if (helpEmptyState) helpEmptyState.hidden = shown !== 0;
+  }
+
+  function openHelp() {
+    if (!helpDialog) return;
+    if (helpSearchInput) helpSearchInput.value = '';
+    filterHelp('');
+    if (typeof helpDialog.showModal === 'function') {
+      if (!helpDialog.open) helpDialog.showModal();
+    } else {
+      helpDialog.setAttribute('open', '');
+    }
+  }
+
+  function closeHelp() {
+    if (!helpDialog) return;
+    if (typeof helpDialog.close === 'function') {
+      if (helpDialog.open) helpDialog.close();
+    } else {
+      helpDialog.removeAttribute('open');
+    }
+  }
+
+  if (headerHelpButton) headerHelpButton.addEventListener('click', openHelp);
+  if (helpSearchInput) helpSearchInput.addEventListener('input', () => filterHelp(helpSearchInput.value));
+  if (helpDialog) {
+    helpDialog.addEventListener('click', (event) => {
+      if (event.target.closest('[data-help-close]')) { closeHelp(); return; }
+      if (event.target === helpDialog) {
+        const r = helpDialog.getBoundingClientRect();
+        if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) {
+          closeHelp();
+        }
+      }
+    });
+  }
+
+  window.App = {
+    formatCurrency,
+    formatDateTime,
+    escapeHtml,
+    showToast,
+    isPhone: () => window.matchMedia('(max-width: 759px)').matches,
+    getInventoryMode,
+    isStockManaged,
+    setInventoryMode,
+    getSoldCount,
+    getSoldScopeLabel,
+    openHelp,
+    closeHelp,
+  };
 
   // ---------- Connection status ----------
 
@@ -94,10 +245,12 @@
   let pendingSales = 0;
 
   function updateSyncStatus(sales) {
+    latestSales = sales;
     const pending = sales.filter((s) => s.pending).length;
     pendingSales = pending;
     syncStatus.hidden = pending === 0;
     syncStatusText.textContent = `未同期 ${pending}件`;
+    recomputeSoldCounts();
   }
 
   window.App.pendingSalesCount = () => pendingSales;
@@ -217,6 +370,7 @@
     registerServiceWorker();
     window.Router.render();
     window.SalesDB.subscribe(updateSyncStatus);
+    window.EventDB?.subscribe?.(recomputeSoldCounts);
   }
 
   init();

@@ -28,16 +28,41 @@
   const nameInput = $('event-name');
   const startInput = $('event-start-date');
   const endInput = $('event-end-date');
+  const modeField = $('event-mode-field');
+  const modeRadios = dialog.querySelectorAll('input[name="event-start-mode"]');
   const hintEl = $('event-form-hint');
   const messageEl = $('event-form-message');
   const submitButton = $('event-form-submit');
   let onSubmit = null;
 
-  function openForm({ title, submitLabel, hint, initial, submit }) {
+  function selectedStartMode() {
+    const checked = dialog.querySelector('input[name="event-start-mode"]:checked');
+    return checked ? checked.value : (window.App?.getInventoryMode?.() || 'managed');
+  }
+
+  function updateStartModeHint() {
+    if (!modeField || modeField.hidden) return;
+    hintEl.textContent = selectedStartMode() === 'count_only'
+      ? '在庫を管理しないモードで開始します。商品マスタの在庫は変えず、販売数だけを積み上げます。2日開催なら終了日を2日目にしてください。'
+      : '開始すると、いまの在庫数が「開始時在庫」として記録されます。2日開催なら終了日を2日目にしてください。';
+    hintEl.hidden = false;
+  }
+
+  for (const r of modeRadios) r.addEventListener('change', updateStartModeHint);
+
+  function openForm({ title, submitLabel, hint, initial, showMode = false, submit }) {
     titleEl.textContent = title;
     submitButton.textContent = submitLabel;
+    if (modeField) {
+      modeField.hidden = !showMode;
+      if (showMode) {
+        const curMode = window.App?.getInventoryMode?.() || 'managed';
+        for (const r of modeRadios) r.checked = r.value === curMode;
+      }
+    }
     hintEl.textContent = hint || '';
     hintEl.hidden = !hint;
+    if (showMode) updateStartModeHint();
     messageEl.textContent = '';
     messageEl.classList.remove('is-error');
     nameInput.value = initial?.name || '';
@@ -58,7 +83,9 @@
     if (!onSubmit || submitButton.disabled) return;
     submitButton.disabled = true;
     try {
-      await onSubmit({ name: nameInput.value, startDate: startInput.value, endDate: endInput.value });
+      const payload = { name: nameInput.value, startDate: startInput.value, endDate: endInput.value };
+      if (modeField && !modeField.hidden) payload.inventoryMode = selectedStartMode();
+      await onSubmit(payload);
       dialog.close();
     } catch (err) {
       messageEl.textContent = err.message;
@@ -101,11 +128,15 @@
     openForm({
       title: 'イベントを開始',
       submitLabel: '開始する',
-      hint: '開始すると、いまの在庫数が「開始時在庫」として記録されます。2日開催なら終了日を2日目にしてください。',
+      showMode: true,
       initial: { startDate: today() },
       submit: async (values) => {
-        await window.EventDB.start(values);
-        window.App.showToast(`「${values.name.trim()}」を開始しました。いまの在庫数を開始時在庫として記録しました。`);
+        const mode = values.inventoryMode || window.App?.getInventoryMode?.() || 'managed';
+        window.App?.setInventoryMode?.(mode);
+        await window.EventDB.start({ ...values, inventoryMode: mode });
+        window.App.showToast(mode === 'count_only'
+          ? `「${values.name.trim()}」を開始しました(在庫を管理しないモード: 販売数を積み上げます)。`
+          : `「${values.name.trim()}」を開始しました。いまの在庫数を開始時在庫として記録しました。`);
       },
     });
   });
@@ -114,7 +145,10 @@
     const current = window.EventDB.currentSync();
     if (!current) return;
     const pending = window.App.pendingSalesCount?.() || 0;
-    const message = `「${current.name}」を締めます。いまの在庫数を「終了時在庫」として記録します。\n\n`
+    const countOnly = current.inventoryMode === 'count_only';
+    const message = (countOnly
+      ? `「${current.name}」を締めます。イベント期間の販売数をレポートで確認できます。\n\n`
+      : `「${current.name}」を締めます。いまの在庫数を「終了時在庫」として記録します。\n\n`)
       + (pending
         ? `この端末には、まだクラウドへ送れていない売上が${pending}件あります。電波のある場所で送り終えてから締めることをおすすめします。`
         : '他の端末の画面右上に「未同期 ◯件」が出ていないことを確認してから締めてください。')
@@ -123,7 +157,9 @@
     closeButton.disabled = true;
     try {
       await window.EventDB.close(current.id);
-      window.App.showToast(`「${current.name}」を締めました。レポートで在庫の照合を確認できます。`);
+      window.App.showToast(countOnly
+        ? `「${current.name}」を締めました。レポートで販売数を確認できます。`
+        : `「${current.name}」を締めました。レポートで在庫の照合を確認できます。`);
     } catch (err) {
       console.error(err);
       window.App.showToast('締められませんでした: ' + err.message, true);
@@ -197,6 +233,48 @@
       return;
     }
     reconcilePanel.hidden = false;
+    if (event.inventoryMode === 'count_only') {
+      const products = await window.ProductDB.getAll();
+      const byId = new Map(products.map((p) => [String(p.id), p]));
+      const rowsMap = new Map();
+      for (const sale of sales) {
+        for (const item of sale.items || []) {
+          const id = item.productId != null && item.productId !== '' ? String(item.productId) : '';
+          const p = id ? byId.get(id) : null;
+          const key = id || `name:${item.productName}`;
+          if (!rowsMap.has(key)) {
+            rowsMap.set(key, { key, code: p?.code || '', name: item.productName || p?.name || '(削除された商品)', sold: 0, amount: 0 });
+          }
+          const r = rowsMap.get(key);
+          const qty = Number(item.quantity) || 0;
+          r.sold += qty;
+          r.amount += qty * (Number(item.unitPrice) || 0);
+        }
+      }
+      const rows = [...rowsMap.values()].sort((a, b) => (!a.code !== !b.code ? (a.code ? -1 : 1) : 0)
+        || a.code.localeCompare(b.code, 'ja', { numeric: true }) || a.name.localeCompare(b.name, 'ja'));
+      lastReconcile = { event, rows, countOnly: true };
+      reconcileCsvButton.hidden = rows.length === 0;
+      const totalQty = rows.reduce((s, r) => s + r.sold, 0);
+      const totalAmount = rows.reduce((s, r) => s + r.amount, 0);
+      reconcileNote.textContent = (event.closedAt
+        ? `${timeText(event.startedAt)} 開始 〜 ${timeText(event.closedAt)} 締め。`
+        : `${timeText(event.startedAt)} 開始(開催中)。`)
+        + ` 在庫を管理しないモードの集計です(合計 ${totalQty}点 / ${window.App.formatCurrency(totalAmount)})。`;
+      reconcileBody.innerHTML = rows.length === 0
+        ? '<p class="empty-state">このイベントの販売データはまだありません。</p>'
+        : `<table class="product-table reconcile-table">
+            <thead><tr><th scope="col">商品</th><th scope="col" class="num">販売数</th><th scope="col" class="num">売上金額</th></tr></thead>
+            <tbody>${rows.map((r) => `
+              <tr data-key="${esc(r.key)}">
+                <td class="name-cell">${esc(r.name)}${r.code ? `<span class="payment-detail">${esc(r.code)}</span>` : ''}</td>
+                <td class="num"><strong>${esc(r.sold)}</strong></td>
+                <td class="num">${window.App.formatCurrency(r.amount)}</td>
+              </tr>`).join('')}
+            </tbody>
+          </table>`;
+      return;
+    }
     if (!event.startStock) {
       reconcileNote.textContent = 'このイベントには開始時在庫の記録がないため、照合できません(「イベントを開始」から始めたイベントで使えます)。';
       reconcileBody.innerHTML = '';
@@ -205,7 +283,7 @@
       return;
     }
     const rows = await reconcile(event, sales);
-    lastReconcile = { event, rows };
+    lastReconcile = { event, rows, countOnly: false };
     reconcileCsvButton.hidden = false;
     const endLabel = event.closedAt ? '終了時在庫' : 'いまの在庫';
     const diffs = rows.filter((r) => r.diff != null && r.diff !== 0).length;
@@ -236,13 +314,19 @@
 
   reconcileCsvButton.addEventListener('click', () => {
     if (!lastReconcile) return;
-    const { event, rows } = lastReconcile;
-    const lines = [
-      `イベント: ${event.name}(${datesText(event)})`,
-      ['商品コード', '商品名', '開始時在庫', '売れた数', event.closedAt ? '終了時在庫' : 'いまの在庫', '差'].join(','),
-      ...rows.map((r) => [r.code, r.name, r.start, r.sold, r.end, r.diff].map(csvField).join(',')),
-    ];
-    const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv' });
+    const { event, rows, countOnly } = lastReconcile;
+    const lines = countOnly
+      ? [
+        `イベント: ${event.name}(${datesText(event)})`,
+        ['商品コード', '商品名', '販売数', '売上金額'].join(','),
+        ...rows.map((r) => [r.code, r.name, r.sold, r.amount].map(csvField).join(',')),
+      ]
+      : [
+        `イベント: ${event.name}(${datesText(event)})`,
+        ['商品コード', '商品名', '開始時在庫', '売れた数', event.closedAt ? '終了時在庫' : 'いまの在庫', '差'].join(','),
+        ...rows.map((r) => [r.code, r.name, r.start, r.sold, r.end, r.diff].map(csvField).join(',')),
+      ];
+    const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;

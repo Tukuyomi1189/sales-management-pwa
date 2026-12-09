@@ -145,14 +145,18 @@
     window.ProductsView?.refreshList();
   }
 
-  async function handleDelete(id, label) {
-    const ok = window.confirm(`${label} の売上を削除します。明細分の在庫は元に戻ります。よろしいですか?`);
+  async function handleDelete(sale, label) {
+    const managed = sale.stockManaged !== false;
+    const msg = managed
+      ? `${label} の売上を削除します。明細分の在庫は元に戻ります。よろしいですか?`
+      : `${label} の売上を削除します。よろしいですか?`;
+    const ok = window.confirm(msg);
     if (!ok) return;
     try {
-      await window.SalesDB.remove(id);
-      window.App.showToast('売上を削除し、在庫を戻しました。');
-      window.RegisterView?.cancelEditIf(id);
-      selectedIds.delete(id);
+      await window.SalesDB.remove(sale.id);
+      window.App.showToast(managed ? '売上を削除し、在庫を戻しました。' : '売上を削除しました。');
+      window.RegisterView?.cancelEditIf(sale.id);
+      selectedIds.delete(sale.id);
       await afterStockChange();
     } catch (err) {
       console.error(err);
@@ -195,7 +199,7 @@
     if (btn.dataset.action === 'edit') {
       window.RegisterView?.startEdit(sale);
     } else if (btn.dataset.action === 'delete') {
-      handleDelete(id, window.App.formatDateTime(sale.createdAt));
+      handleDelete(sale, window.App.formatDateTime(sale.createdAt));
     }
   });
 
