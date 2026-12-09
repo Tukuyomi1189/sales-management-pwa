@@ -370,7 +370,9 @@
     registerServiceWorker();
     window.Router.render();
     window.SalesDB.subscribe(updateSyncStatus);
-    window.EventDB?.subscribe?.(recomputeSoldCounts);
+    const subscribeEvents = () => window.EventDB?.subscribe?.(recomputeSoldCounts);
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', subscribeEvents, { once: true });
+    else subscribeEvents();
   }
 
   init();

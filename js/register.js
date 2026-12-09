@@ -806,6 +806,11 @@
     if (!press || (event && event.pointerId !== press.pointerId)) return;
     cancelPress();
   }
+  // Prevent the browser from hijacking an active long-press drag into a scroll gesture
+  // (CSS touch-action is latched at touchstart, so non-passive touchmove is needed once held).
+  productGrid.addEventListener('touchmove', (event) => {
+    if (press?.active) event.preventDefault();
+  }, { passive: false });
   productGrid.addEventListener('pointerup', endDrag);
   productGrid.addEventListener('pointercancel', endDrag);
 

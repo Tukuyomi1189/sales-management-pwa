@@ -347,10 +347,12 @@
   }
 
   whenLoaded(() => {
-    window.EventDB.subscribe(() => {
+    const sync = () => {
       renderPanel();
       window.ProductsView?.refreshList?.();
-    });
+    };
+    window.EventDB.subscribe(sync);
+    window.EventDB.ready().then(sync);
   });
 
   window.EventsView = { openForm, startStockOf, renderReconcile };
