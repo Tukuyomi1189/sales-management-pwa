@@ -340,6 +340,10 @@
       cat.toLowerCase().includes(q);
   }
 
+  // カートに入っている商品のボタンに出す「－」(押すと1つ減らす)。ボタンの中にボタンは置けないので span にし、
+  // 読み上げでは明細の －/＋ を使ってもらう(aria-hidden)。
+  const TILE_MINUS_HTML = '<span class="product-tile__minus" data-tile-minus aria-hidden="true">－</span>';
+
   function tileHtml(p) {
     const qty = cartQuantityOf(p.id);
     const managed = isStockManaged();
@@ -366,7 +370,7 @@
     }
     return `
       <button type="button" class="product-tile ${qty ? 'is-in-cart' : ''} ${soldOut ? 'is-sold-out' : ''} ${free ? 'is-free' : ''} ${age ? 'is-age-restricted' : ''}" data-product-id="${esc(p.id)}"${color ? ` style="--cat:${color}"` : ''}>
-        ${qty ? `<span class="product-tile__cart-badge">${qty}</span>` : ''}
+        ${qty ? `<span class="product-tile__cart-badge">${qty}</span>${TILE_MINUS_HTML}` : ''}
         ${age ? '<span class="age-tag product-tile__age">年齢確認</span>' : ''}
         <span class="product-tile__name">${esc(p.name)}</span>
         <span class="product-tile__price">${free ? '<span class="free-tag">無償</span>' : fmt(p.price)}</span>
@@ -424,6 +428,7 @@
     let badge = tile.querySelector('.product-tile__cart-badge');
     if (qty <= 0) {
       badge?.remove();
+      tile.querySelector('.product-tile__minus')?.remove();
       return;
     }
     if (!badge) {
@@ -431,6 +436,7 @@
       badge.className = 'product-tile__cart-badge';
       tile.prepend(badge);
     }
+    if (!tile.querySelector('.product-tile__minus')) badge.insertAdjacentHTML('afterend', TILE_MINUS_HTML);
     badge.textContent = String(qty);
     if (pop) {
       animate(badge, [{ transform: 'scale(1)' }, { transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 220, easing: 'ease-out' });
@@ -459,6 +465,57 @@
     updateTotals();
   }
 
+  /**
+   * Set the cart quantity of one product (商品ボタンの「－」・長押しの数量入力から).
+   * 売上の編集では同じ商品が複数行に分かれていることがあるので、合計がその数になるよう
+   * 増やすときは最後の行に足し、減らすときは最後の行から減らす(0 になった行は消す)。
+   */
+  function setProductQuantity(rawId, quantity) {
+    const productId = pid(rawId);
+    const product = productById(productId);
+    const target = Math.max(0, Math.floor(Number(quantity) || 0));
+    const rows = items.filter((i) => i.productId === productId);
+    const current = cartQuantityOf(productId);
+    if (target === current) return;
+    clearFormError();
+    if (target > current) {
+      let item = rows[rows.length - 1];
+      if (item) {
+        item.quantity = (Number(item.quantity) || 0) + (target - current);
+        refreshRow(item);
+      } else {
+        if (!product) return;
+        item = makeItem(productId, Number(product.price) || 0, target);
+        items.push(item);
+        cartList.appendChild(createRow(item));
+        syncCartChrome();
+      }
+      revealRow(item);
+      flashRow(item);
+      updateTileBadge(productId, { pop: true });
+    } else {
+      let excess = current - target;
+      for (const item of [...rows].reverse()) {
+        if (excess <= 0) break;
+        const q = Number(item.quantity) || 0;
+        if (q <= excess) {
+          excess -= q;
+          removeItem(item);
+        } else {
+          item.quantity = q - excess;
+          excess = 0;
+          refreshRow(item);
+          flashRow(item);
+        }
+      }
+      updateTileBadge(productId);
+    }
+    updateTotals();
+  }
+
+  // 長押しで数量の入力を開いた直後に指を離したときの click を、＋1 として数えないための印
+  let suppressTileClick = false;
+
   productGrid.addEventListener('click', (event) => {
     if (event.target.closest('[data-action="upload-local-products"]')) {
       window.SettingsView?.uploadLocalProducts();
@@ -470,7 +527,162 @@
       arrange.handleTileTap(tile);
       return;
     }
+    if (suppressTileClick) {
+      suppressTileClick = false;
+      return;
+    }
+    if (event.target.closest('[data-tile-minus]')) {
+      setProductQuantity(tile.dataset.productId, cartQuantityOf(tile.dataset.productId) - 1);
+      return;
+    }
     addProductToCart(tile.dataset.productId);
+  });
+
+  // ---------- 長押し(マウスは右クリック)で数量を入力 ----------
+
+  const LONG_PRESS_MS = 500;
+  const LONG_PRESS_SLOP = 10; // これ以上指が動いたらスクロールとみなして取りやめる(px)
+  const MAX_QTY = 9999;
+  const qtyDialog = $('qty-dialog');
+  const qtyForm = $('qty-dialog-form');
+  const qtyTitle = $('qty-dialog-title');
+  const qtyMeta = $('qty-dialog-meta');
+  const qtyInput = $('qty-dialog-input');
+  const qtySubtotal = $('qty-dialog-subtotal');
+  const qtyRemove = $('qty-dialog-remove');
+  let qtyProductId = null;
+  let qtyOpenedAt = 0;
+  let longPress = null; // { pointerId, tile, x, y, timer }
+
+  function qtyUnitPrice(productId) {
+    // 編集中の売上などで単価を変えていれば、その行の単価で小計を出す
+    const rows = items.filter((i) => i.productId === productId);
+    if (rows.length) return Number(rows[rows.length - 1].unitPrice) || 0;
+    return Number(productById(productId)?.price) || 0;
+  }
+
+  function qtyValue() {
+    return Math.min(MAX_QTY, parseIntInput(qtyInput.value) ?? 0);
+  }
+
+  function renderQtySubtotal() {
+    qtySubtotal.textContent = fmt(qtyUnitPrice(qtyProductId) * qtyValue());
+  }
+
+  function openQtyDialog(rawId) {
+    const productId = pid(rawId);
+    const product = productById(productId);
+    if (!product || qtyDialog.open) return;
+    qtyProductId = productId;
+    const current = cartQuantityOf(productId);
+    qtyTitle.textContent = product.name;
+    const owner = stockOwner(product);
+    const stockText = isStockManaged() && getShowStock() && owner ? ` ・ 残り ${owner.stock}${owner.unit || product.unit || ''}` : '';
+    qtyMeta.textContent = `${Number(product.price) === 0 ? '無償' : fmt(product.price)}${stockText}`;
+    qtyInput.value = String(current || 1); // まだカートにない商品は 1 から
+    qtyRemove.hidden = current === 0;
+    renderQtySubtotal();
+    qtyOpenedAt = Date.now();
+    qtyDialog.showModal();
+  }
+
+  function closeQtyDialog() {
+    if (qtyDialog.open) qtyDialog.close();
+  }
+
+  qtyDialog.addEventListener('close', () => {
+    qtyProductId = null;
+    suppressTileClick = false;
+  });
+
+  qtyForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    // 空欄のまま「決定」は変更なし(0 にしたいときは「カートから外す」か 0 を入れる)
+    if (qtyProductId && parseIntInput(qtyInput.value) != null) setProductQuantity(qtyProductId, qtyValue());
+    closeQtyDialog();
+  });
+
+  qtyForm.addEventListener('click', (event) => {
+    const step = event.target.closest('[data-qty-step]');
+    if (step) {
+      const next = Math.max(0, Math.min(MAX_QTY, qtyValue() + Number(step.dataset.qtyStep)));
+      qtyInput.value = String(next);
+      renderQtySubtotal();
+      return;
+    }
+    if (event.target.closest('[data-qty-close]')) closeQtyDialog();
+  });
+
+  qtyRemove.addEventListener('click', () => {
+    if (qtyProductId) setProductQuantity(qtyProductId, 0);
+    closeQtyDialog();
+  });
+
+  qtyInput.addEventListener('input', () => {
+    const n = parseIntInput(qtyInput.value);
+    const normalised = n == null ? '' : String(Math.min(MAX_QTY, n));
+    if (qtyInput.value !== normalised) qtyInput.value = normalised;
+    renderQtySubtotal();
+  });
+
+  // 開いたときに数量を選択しておき、打ち直すだけで入れ替えられるようにする
+  qtyInput.addEventListener('focus', () => setTimeout(() => qtyInput.select(), 0));
+
+  // 外側(背景)を押したら閉じる。長押しから指を離した瞬間の click では閉じない。
+  qtyDialog.addEventListener('click', (event) => {
+    if (event.target === qtyDialog && Date.now() - qtyOpenedAt > 400) closeQtyDialog();
+  });
+
+  function cancelLongPress() {
+    if (!longPress) return;
+    clearTimeout(longPress.timer);
+    longPress = null;
+  }
+
+  productGrid.addEventListener('pointerdown', (event) => {
+    // マウスは右クリックで開く(下の contextmenu)。並べ替え中は長押しがドラッグになる。
+    if (event.pointerType === 'mouse' || arrange.isArranging()) return;
+    const tile = event.target.closest('.product-tile');
+    if (!tile || event.target.closest('[data-tile-minus]')) return;
+    cancelLongPress();
+    longPress = {
+      pointerId: event.pointerId,
+      tile,
+      x: event.clientX,
+      y: event.clientY,
+      timer: setTimeout(() => {
+        const { tile: pressed } = longPress;
+        longPress = null;
+        suppressTileClick = true;
+        navigator.vibrate?.(15);
+        openQtyDialog(pressed.dataset.productId);
+      }, LONG_PRESS_MS),
+    };
+  });
+
+  productGrid.addEventListener('pointermove', (event) => {
+    if (!longPress || event.pointerId !== longPress.pointerId) return;
+    if (Math.hypot(event.clientX - longPress.x, event.clientY - longPress.y) > LONG_PRESS_SLOP) cancelLongPress();
+  });
+
+  for (const type of ['pointerup', 'pointercancel']) {
+    productGrid.addEventListener(type, (event) => {
+      if (longPress && event.pointerId === longPress.pointerId) cancelLongPress();
+    });
+  }
+
+  // 右クリック(マウス)で開く。タッチの長押しで出るメニューは出さない。
+  productGrid.addEventListener('contextmenu', (event) => {
+    const tile = event.target.closest('.product-tile');
+    if (!tile || arrange.isArranging()) return;
+    event.preventDefault();
+    if (qtyDialog.open) return; // タッチの長押しで、タイマーの方が先に開いた
+    if (longPress) {
+      // 端末によっては長押しのタイマーより先にこちらが届く: ここで開き、指を離したときの click は数えない
+      cancelLongPress();
+      suppressTileClick = true;
+    }
+    openQtyDialog(tile.dataset.productId);
   });
 
   productSearchInput.addEventListener('input', applyProductFilter);
