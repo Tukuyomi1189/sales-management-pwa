@@ -132,6 +132,7 @@
   const coMethods = $('checkout-methods');
   const coTenderRows = $('checkout-tender-rows');
   const coReceived = $('checkout-received');
+  const coReceivedBreakdown = $('checkout-received-breakdown');
   const coChange = $('checkout-change');
   const coChangeLabel = $('checkout-change-label');
   const coWarning = $('checkout-warning');
@@ -1200,7 +1201,8 @@
   function openCheckout() {
     setCartSheet(false);
     const { total, count } = cartTotals();
-    checkout = { methodId: PAYMENT_METHODS[0].id, received: 0, total, count, savedId: null, snapshot: null };
+    // received = the amount buttons pressed (bills) + the digits typed on the keypad (coins etc.).
+    checkout = { methodId: PAYMENT_METHODS[0].id, received: 0, buttons: [], typed: '', total, count, savedId: null, snapshot: null };
 
     coTotal.textContent = fmt(total);
     coCount.textContent = `(${count}点)`;
@@ -1250,6 +1252,9 @@
       return;
     }
     coReceived.textContent = fmt(checkout.received);
+    const fromButtons = checkout.buttons.reduce((a, n) => a + n, 0);
+    coReceivedBreakdown.hidden = !(fromButtons > 0 && Number(checkout.typed) > 0);
+    coReceivedBreakdown.textContent = coReceivedBreakdown.hidden ? '' : `${fmt(fromButtons)} + ${Number(checkout.typed).toLocaleString('ja-JP')}`;
     const diff = checkout.received - checkout.total;
     const enough = diff >= 0;
     coChangeLabel.textContent = enough || checkout.received === 0 ? 'お釣り' : '不足';
@@ -1265,15 +1270,32 @@
     renderTender();
   });
 
+  const MAX_RECEIVED = 99999999;
+
+  function updateReceived() {
+    const fromButtons = checkout.buttons.reduce((a, n) => a + n, 0);
+    checkout.received = Math.min(fromButtons + Number(checkout.typed || 0), MAX_RECEIVED);
+    renderTender();
+  }
+
+  /**
+   * Keypad / hardware keyboard. Typed digits are ADDED to the amount buttons
+   * (「+¥1,000」 then 5 3 0 → ¥1,530), they never run on after the button amount.
+   * ⌫ removes the last typed digit; with no digits left it takes back the last button.
+   */
   function tenderKey(key) {
     if (!checkout) return;
-    const cur = String(checkout.received);
-    let next = checkout.received;
-    if (key === 'back') next = Number(cur.slice(0, -1) || 0);
-    else if (key === 'clear') next = 0;
-    else if (/^\d+$/.test(key)) next = Number((checkout.received === 0 ? '' : cur) + key);
-    checkout.received = Math.min(next, 99999999);
-    renderTender();
+    if (key === 'back') {
+      if (checkout.typed) checkout.typed = checkout.typed.slice(0, -1);
+      else checkout.buttons.pop();
+    } else if (key === 'clear') {
+      checkout.buttons = [];
+      checkout.typed = '';
+    } else if (/^\d+$/.test(key)) {
+      const next = String(Number(checkout.typed + key)); // no leading zeros ("00" first → 0)
+      if (Number(next) <= MAX_RECEIVED) checkout.typed = next === '0' ? '' : next;
+    }
+    updateReceived();
   }
 
   coPad.addEventListener('click', (event) => {
@@ -1284,10 +1306,10 @@
     }
     const btn = event.target.closest('[data-tender]');
     if (!btn || !checkout) return;
-    if (btn.dataset.tender === 'exact') checkout.received = checkout.total;
-    else if (btn.dataset.tender === 'add') checkout.received += Number(btn.dataset.amount);
-    else if (btn.dataset.tender === 'clear') checkout.received = 0;
-    renderTender();
+    if (btn.dataset.tender === 'exact') { checkout.buttons = [checkout.total]; checkout.typed = ''; }
+    else if (btn.dataset.tender === 'add') checkout.buttons.push(Number(btn.dataset.amount));
+    else if (btn.dataset.tender === 'clear') { checkout.buttons = []; checkout.typed = ''; }
+    updateReceived();
   });
 
   // iPad hardware keyboards: digits / Backspace / Enter work in the tender step too.

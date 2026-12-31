@@ -1441,6 +1441,15 @@ body:has(.view--register:not([hidden])) .app-footer {
   color: var(--color-primary) !important;
 }
 
+/* 「¥1,000 + 530」: amount buttons + typed digits */
+.checkout-received__breakdown {
+  margin-left: 0.4em;
+  font-size: 0.85em;
+  font-weight: normal;
+  color: var(--color-text-muted, inherit);
+  font-variant-numeric: tabular-nums;
+}
+
 .checkout-summary__row--change strong {
   font-size: 2.4rem;
   color: var(--color-success);
